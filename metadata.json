@@ -1,0 +1,6 @@
+{
+  "name": "LumenStudy — Không Gian Học Tập Tối Giản",
+  "description": "Ứng dụng học tập tối giản màu be và trắng: tóm tắt báo bài AI, phân chia kế hoạch thông minh, thời khoá biểu dạng Excel, Pomodoro chuông dịu nhẹ, đồng bộ Gmail đa nền tảng và sao lưu ZIP.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,62 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --surface-bg: #F6F2EA;
+  --surface-card: #FFFFFF;
+  --surface-muted: #EFE9DE;
+  --surface-border: #E4DDD1;
+  --text-primary: #231F1B;
+  --text-secondary: #685F55;
+  --accent-color: #2F5D50;
+  --accent-text: var(--accent-color);
+  --accent-soft: #E5EFEA;
+  --ui-font: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+  --name-font: 'Playfair Display', Georgia, serif;
+}
+
+.dark {
+  --surface-bg: #151412;
+  --surface-card: #1E1C19;
+  --surface-muted: #282520;
+  --surface-border: #34302A;
+  --text-primary: #F3EFE8;
+  --text-secondary: #AEA599;
+  --accent-text: color-mix(in srgb, var(--accent-color) 48%, #F3EFE8);
+  --accent-soft: rgba(47, 93, 80, 0.25);
+}
+
+html, body {
+  background-color: var(--surface-bg);
+  color: var(--text-primary);
+  font-family: var(--ui-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-name-display {
+  font-family: var(--name-font);
+}
+
+.font-ui-body {
+  font-family: var(--ui-font);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Eco Mode reduces motion & shadow cost to conserve battery */
+.eco-mode *,
+.eco-mode *::before,
+.eco-mode *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

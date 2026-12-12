@@ -1,0 +1,272 @@
+{
+  "entities": {
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "User profile, greeting typography customization, theme settings, streak and achievement progress.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "profileName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "greetingText": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "nameFont": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "uiFont": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "themeColor": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "themeSurface": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "darkMode": {
+          "type": "string",
+          "enum": ["auto", "light", "dark"]
+        },
+        "autoSave": {
+          "type": "boolean"
+        },
+        "ecoMode": {
+          "type": "boolean"
+        },
+        "soundEnabled": {
+          "type": "boolean"
+        },
+        "soundVolume": {
+          "type": "number"
+        },
+        "bellStyle": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "streakCount": {
+          "type": "integer"
+        },
+        "longestStreak": {
+          "type": "integer"
+        },
+        "lastStudyDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "totalStudyMinutes": {
+          "type": "integer"
+        },
+        "pomodoroCount": {
+          "type": "integer"
+        },
+        "points": {
+          "type": "integer"
+        },
+        "unlockedAchievements": {
+          "type": "array",
+          "description": "List of unlocked achievement IDs (max 30)."
+        },
+        "pomodoroConfig": {
+          "type": "object",
+          "description": "Custom focus, shortBreak, longBreak minutes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "profileName", "greetingText", "createdAt", "updatedAt"]
+    },
+    "StudyTask": {
+      "title": "StudyTask",
+      "description": "A study assignment or scheduled task with 0%, 50%, or 100% completion state.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "subject": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "estimatedMinutes": {
+          "type": "integer"
+        },
+        "scheduledTime": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["high", "medium", "low"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["todo", "half", "done"]
+        },
+        "orderIndex": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "priority", "status", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "QuickNote": {
+      "title": "QuickNote",
+      "description": "Quick study note with optional pin and warm beige tint.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "color": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "content", "pinned", "createdAt", "updatedAt"]
+    },
+    "TimetableRow": {
+      "title": "TimetableRow",
+      "description": "Excel-style timetable row representing a time period across Monday-Sunday.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rowIndex": {
+          "type": "integer"
+        },
+        "timeLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "cells": {
+          "type": "object",
+          "description": "Map of day keys (mon..sun) to { subject, room, color }."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "rowIndex", "timeLabel", "cells", "createdAt", "updatedAt"]
+    },
+    "StudyReport": {
+      "title": "StudyReport",
+      "description": "AI-summarized assignment report ('báo bài') saved by the student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rawText": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "rawText", "summary", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Owner-only study workspace preferences, greeting customization, streak and achievements."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/StudyTask" },
+      "description": "Owner-only study tasks and schedule blocks."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/QuickNote" },
+      "description": "Owner-only quick notes."
+    },
+    "/users/{userId}/timetable/{slotId}": {
+      "schema": { "$ref": "#/entities/TimetableRow" },
+      "description": "Owner-only Excel-style timetable rows."
+    },
+    "/users/{userId}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/StudyReport" },
+      "description": "Owner-only summarized assignment reports."
+    }
+  }
+}

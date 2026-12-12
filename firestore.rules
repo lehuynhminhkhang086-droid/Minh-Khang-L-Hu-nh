@@ -1,0 +1,262 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- Entity Validation Helpers ---
+    function isValidPomodoroConfig(cfg) {
+      return cfg is map
+        && cfg.keys().hasAll(['focusMinutes', 'shortBreakMinutes', 'longBreakMinutes'])
+        && cfg.keys().hasOnly(['focusMinutes', 'shortBreakMinutes', 'longBreakMinutes'])
+        && cfg.focusMinutes is int && cfg.focusMinutes >= 1 && cfg.focusMinutes <= 180
+        && cfg.shortBreakMinutes is int && cfg.shortBreakMinutes >= 1 && cfg.shortBreakMinutes <= 60
+        && cfg.longBreakMinutes is int && cfg.longBreakMinutes >= 1 && cfg.longBreakMinutes <= 90;
+    }
+
+    function isValidStringArray(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 60));
+    }
+
+    function isValidWorkspace(data, userId) {
+      return data.keys().hasAll(['uid', 'profileName', 'greetingText', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'profileName', 'greetingText', 'nameFont', 'uiFont',
+          'themeColor', 'themeSurface', 'darkMode', 'autoSave', 'ecoMode',
+          'soundEnabled', 'soundVolume', 'bellStyle', 'streakCount', 'longestStreak',
+          'lastStudyDate', 'totalStudyMinutes', 'pomodoroCount', 'points',
+          'unlockedAchievements', 'pomodoroConfig', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && data.uid == request.auth.uid
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && data.profileName is string && data.profileName.size() >= 1 && data.profileName.size() <= 60
+        && data.greetingText is string && data.greetingText.size() >= 1 && data.greetingText.size() <= 80
+        && (!('nameFont' in data) || (data.nameFont is string && data.nameFont.size() <= 60))
+        && (!('uiFont' in data) || (data.uiFont is string && data.uiFont.size() <= 60))
+        && (!('themeColor' in data) || (data.themeColor is string && data.themeColor.size() <= 20))
+        && (!('themeSurface' in data) || (data.themeSurface is string && data.themeSurface.size() <= 30))
+        && (!('darkMode' in data) || data.darkMode in ['auto', 'light', 'dark'])
+        && (!('autoSave' in data) || data.autoSave is bool)
+        && (!('ecoMode' in data) || data.ecoMode is bool)
+        && (!('soundEnabled' in data) || data.soundEnabled is bool)
+        && (!('soundVolume' in data) || (data.soundVolume is number && data.soundVolume >= 0 && data.soundVolume <= 1))
+        && (!('bellStyle' in data) || (data.bellStyle is string && data.bellStyle.size() <= 30))
+        && (!('streakCount' in data) || (data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 10000))
+        && (!('longestStreak' in data) || (data.longestStreak is int && data.longestStreak >= 0 && data.longestStreak <= 10000))
+        && (!('lastStudyDate' in data) || (data.lastStudyDate is string && data.lastStudyDate.size() <= 20))
+        && (!('totalStudyMinutes' in data) || (data.totalStudyMinutes is int && data.totalStudyMinutes >= 0 && data.totalStudyMinutes <= 1000000))
+        && (!('pomodoroCount' in data) || (data.pomodoroCount is int && data.pomodoroCount >= 0 && data.pomodoroCount <= 100000))
+        && (!('points' in data) || (data.points is int && data.points >= 0 && data.points <= 1000000))
+        && (!('unlockedAchievements' in data) || isValidStringArray(data.unlockedAchievements, 30))
+        && (!('pomodoroConfig' in data) || isValidPomodoroConfig(data.pomodoroConfig))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'priority', 'status', 'orderIndex', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'subject', 'notes', 'estimatedMinutes',
+          'scheduledTime', 'dueDate', 'priority', 'status', 'orderIndex',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && (!('subject' in data) || (data.subject is string && data.subject.size() <= 80))
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 1000))
+        && (!('estimatedMinutes' in data) || (data.estimatedMinutes is int && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 600))
+        && (!('scheduledTime' in data) || (data.scheduledTime is string && data.scheduledTime.size() <= 40))
+        && (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 30))
+        && data.priority in ['high', 'medium', 'low']
+        && data.status in ['todo', 'half', 'done']
+        && data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'content', 'pinned', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'content', 'color', 'pinned', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.title is string && data.title.size() <= 120
+        && data.content is string && data.content.size() <= 4000
+        && (!('color' in data) || (data.color is string && data.color.size() <= 20))
+        && data.pinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTimetableCell(cell) {
+      return cell is map
+        && cell.keys().hasAll(['subject', 'room', 'color'])
+        && cell.keys().hasOnly(['subject', 'room', 'color'])
+        && cell.subject is string && cell.subject.size() <= 80
+        && cell.room is string && cell.room.size() <= 40
+        && cell.color is string && cell.color.size() <= 20;
+    }
+
+    function isValidCellsMap(cells) {
+      return cells is map
+        && cells.keys().hasOnly(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'])
+        && (!('mon' in cells) || isValidTimetableCell(cells.mon))
+        && (!('tue' in cells) || isValidTimetableCell(cells.tue))
+        && (!('wed' in cells) || isValidTimetableCell(cells.wed))
+        && (!('thu' in cells) || isValidTimetableCell(cells.thu))
+        && (!('fri' in cells) || isValidTimetableCell(cells.fri))
+        && (!('sat' in cells) || isValidTimetableCell(cells.sat))
+        && (!('sun' in cells) || isValidTimetableCell(cells.sun));
+    }
+
+    function isValidTimetableRow(data, userId) {
+      return data.keys().hasAll(['ownerId', 'rowIndex', 'timeLabel', 'cells', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'rowIndex', 'timeLabel', 'cells', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.rowIndex is int && data.rowIndex >= 0 && data.rowIndex <= 50
+        && data.timeLabel is string && data.timeLabel.size() >= 1 && data.timeLabel.size() <= 60
+        && isValidCellsMap(data.cells)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data, userId) {
+      return data.keys().hasAll(['ownerId', 'rawText', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'rawText', 'summary', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId == request.auth.uid
+        && data.rawText is string && data.rawText.size() >= 1 && data.rawText.size() <= 5000
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 2000
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId)
+        && isValidWorkspace(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(userId) && isValidId(userId)
+        && isValidWorkspace(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'profileName', 'greetingText', 'nameFont', 'uiFont',
+            'themeColor', 'themeSurface', 'darkMode', 'autoSave', 'ecoMode',
+            'soundEnabled', 'soundVolume', 'bellStyle', 'pomodoroConfig', 'email', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'streakCount', 'longestStreak', 'lastStudyDate', 'totalStudyMinutes',
+            'pomodoroCount', 'points', 'unlockedAchievements', 'updatedAt'
+          ]) ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'email', 'profileName', 'greetingText', 'nameFont', 'uiFont',
+            'themeColor', 'themeSurface', 'darkMode', 'autoSave', 'ecoMode',
+            'soundEnabled', 'soundVolume', 'bellStyle', 'streakCount', 'longestStreak',
+            'lastStudyDate', 'totalStudyMinutes', 'pomodoroCount', 'points',
+            'unlockedAchievements', 'pomodoroConfig', 'updatedAt'
+          ])
+        );
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      match /tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(taskId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(taskId)
+          && isValidTask(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(taskId)
+          && isValidTask(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'scheduledTime', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'subject', 'notes', 'estimatedMinutes',
+              'scheduledTime', 'dueDate', 'priority', 'status', 'orderIndex', 'updatedAt'
+            ])
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(taskId);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(noteId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(noteId)
+          && isValidNote(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(noteId)
+          && isValidNote(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'color', 'pinned', 'updatedAt'])
+          );
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(noteId);
+      }
+
+      match /timetable/{slotId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(slotId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(slotId)
+          && isValidTimetableRow(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if isOwner(userId) && isValidId(userId) && isValidId(slotId)
+          && isValidTimetableRow(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['rowIndex', 'timeLabel', 'cells', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(slotId);
+      }
+
+      match /reports/{reportId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(reportId);
+        allow list: if isOwner(userId) && isValidId(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId) && isValidId(userId) && isValidId(reportId)
+          && isValidReport(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(reportId);
+      }
+    }
+  }
+}

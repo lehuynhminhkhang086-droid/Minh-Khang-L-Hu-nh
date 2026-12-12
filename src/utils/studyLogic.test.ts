@@ -1,0 +1,175 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  arrangeTasksIntelligently,
+  computeStreakAndAchievements,
+  computeTaskStats,
+  exportTimetableToCsv,
+  generateSmartReminders,
+  shouldUseDarkAppearance,
+  validateBackupPayload,
+} from './studyLogic';
+import { createDefaultWorkspaceData, StudyTask } from '../types/study';
+
+test('computeTaskStats counts todo, half (50%), and done (100%) accurately', () => {
+  const now = '2026-12-12T00:00:00.000Z';
+  const tasks: StudyTask[] = [
+    {
+      id: '1',
+      title: 'Toán',
+      subject: 'Toán',
+      notes: '',
+      estimatedMinutes: 60,
+      scheduledTime: '',
+      dueDate: '2026-12-12',
+      priority: 'high',
+      status: 'done',
+      orderIndex: 0,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: '2',
+      title: 'Anh',
+      subject: 'Anh',
+      notes: '',
+      estimatedMinutes: 40,
+      scheduledTime: '',
+      dueDate: '2026-12-12',
+      priority: 'medium',
+      status: 'half',
+      orderIndex: 1,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: '3',
+      title: 'Lý',
+      subject: 'Lý',
+      notes: '',
+      estimatedMinutes: 20,
+      scheduledTime: '',
+      dueDate: '2026-12-13',
+      priority: 'low',
+      status: 'todo',
+      orderIndex: 2,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  const stats = computeTaskStats(tasks);
+  assert.equal(stats.total, 3);
+  assert.equal(stats.done, 1);
+  assert.equal(stats.half, 1);
+  assert.equal(stats.todo, 1);
+  assert.equal(stats.completionPercent, 50); // (1 + 0.5 + 0) / 3 = 50%
+  assert.equal(stats.totalMinutes, 120);
+  assert.equal(stats.completedMinutes, 80); // 60 + 20
+});
+
+test('arrangeTasksIntelligently puts half-done tasks first and assigns non-overlapping slots', () => {
+  const now = '2026-12-12T00:00:00.000Z';
+  const tasks: StudyTask[] = [
+    {
+      id: 'a',
+      title: 'Low Todo',
+      subject: 'Sinh',
+      notes: '',
+      estimatedMinutes: 30,
+      scheduledTime: '',
+      dueDate: '2026-12-15',
+      priority: 'low',
+      status: 'todo',
+      orderIndex: 0,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'b',
+      title: 'Half Task',
+      subject: 'Toán',
+      notes: '',
+      estimatedMinutes: 40,
+      scheduledTime: '',
+      dueDate: '2026-12-14',
+      priority: 'medium',
+      status: 'half',
+      orderIndex: 1,
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'c',
+      title: 'High Urgent Todo',
+      subject: 'Văn',
+      notes: '',
+      estimatedMinutes: 25,
+      scheduledTime: '',
+      dueDate: '2026-12-12',
+      priority: 'high',
+      status: 'todo',
+      orderIndex: 2,
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  const arranged = arrangeTasksIntelligently(tasks, 19);
+  assert.equal(arranged[0].id, 'b');
+  assert.equal(arranged[0].scheduledTime, '19:00 - 19:40');
+  assert.equal(arranged[1].id, 'c');
+  assert.equal(arranged[1].scheduledTime, '19:50 - 20:15');
+  assert.equal(arranged[2].id, 'a');
+  assert.equal(arranged[2].scheduledTime, '20:25 - 20:55');
+});
+
+test('computeStreakAndAchievements increments consecutive day streak and unlocks achievements', () => {
+  const seed = createDefaultWorkspaceData();
+  const baseProgress = {
+    ...seed.progress,
+    streakCount: 2,
+    longestStreak: 2,
+    lastStudyDate: '2026-12-11',
+    pomodoroCount: 4,
+    unlockedAchievements: [],
+  };
+
+  const { nextProgress, newlyUnlocked } = computeStreakAndAchievements(baseProgress, seed.tasks, 3, {
+    addedMinutes: 25,
+    completedPomodoro: true,
+    completedTask: true,
+    todayStr: '2026-12-12',
+  });
+
+  assert.equal(nextProgress.streakCount, 3);
+  assert.equal(nextProgress.pomodoroCount, 5);
+  assert.ok(newlyUnlocked.includes('streak-3'));
+  assert.ok(newlyUnlocked.includes('pomo-5'));
+  assert.ok(newlyUnlocked.includes('note-keeper'));
+});
+
+test('shouldUseDarkAppearance respects auto schedule and explicit overrides', () => {
+  assert.equal(shouldUseDarkAppearance('light', 23, true), false);
+  assert.equal(shouldUseDarkAppearance('dark', 10, false), true);
+  assert.equal(shouldUseDarkAppearance('auto', 20, false), true);
+  assert.equal(shouldUseDarkAppearance('auto', 10, false), false);
+  assert.equal(shouldUseDarkAppearance('auto', 10, true), true);
+});
+
+test('validateBackupPayload restores valid backup and rejects malformed payloads', () => {
+  const seed = createDefaultWorkspaceData();
+  const restored = validateBackupPayload(JSON.parse(JSON.stringify(seed)));
+  assert.equal(restored.settings.profileName, seed.settings.profileName);
+  assert.equal(restored.tasks.length, seed.tasks.length);
+  assert.throws(() => validateBackupPayload({ invalid: true }));
+});
+
+test('generateSmartReminders and exportTimetableToCsv produce valid outputs', () => {
+  const seed = createDefaultWorkspaceData();
+  const reminders = generateSmartReminders(seed.tasks, seed.timetable, new Date('2026-12-12T10:00:00Z'));
+  assert.ok(reminders.length > 0);
+  const csv = exportTimetableToCsv(seed.timetable);
+  assert.ok(csv.includes('Thứ 2'));
+  assert.ok(csv.includes('Toán Giải tích'));
+});
