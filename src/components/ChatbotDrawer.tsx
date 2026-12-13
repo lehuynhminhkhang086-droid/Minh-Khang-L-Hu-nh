@@ -16,7 +16,7 @@ interface ChatbotDrawerProps {
 const QUICK_PROMPTS = [
   'Cách tóm tắt báo bài tự động?',
   'Cách sao lưu và khôi phục bằng file ZIP?',
-  'Cách ghim Widget lên Windows Taskbar?',
+  'Cách bật và tuỳ chỉnh mục Widget?',
   'Các phím tắt nhanh trong app là gì?',
 ];
 

@@ -1,26 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import confetti from 'canvas-confetti';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Archive,
   Award,
   CalendarDays,
   CheckSquare,
   Cloud,
+  Layers,
   LayoutDashboard,
   Maximize2,
   Minimize2,
   Moon,
+  Music,
   Palette,
   PanelBottomOpen,
   Power,
   Save,
   Sun,
   Timer,
+  VolumeX,
 } from 'lucide-react';
 import {
+  AmbientSoundStyle,
   BellStyle,
   DayKey,
+  FlashcardItem,
   PomodoroConfig,
   QuickNote,
   StudyReport,
@@ -31,6 +37,8 @@ import {
   TaskStatus,
   TimetableCell,
   UserProfileSettings,
+  WidgetConfig,
+  createBlankWorkspaceData,
   createDefaultWorkspaceData,
   createEmptyCell,
 } from './types/study';
@@ -43,9 +51,15 @@ import {
 } from './utils/studyLogic';
 import {
   playFarewellMelody,
+  playFlipCardSound,
   playGentleBell,
+  playHalfProgressChime,
   playRewardMelody,
   playSoftClick,
+  playTabTap,
+  startAmbientSound,
+  stopAmbientSound,
+  updateAmbientVolume,
 } from './utils/audioEngine';
 import {
   deleteNoteFromCloud,
@@ -60,18 +74,30 @@ import {
   subscribeWorkspaceRealtime,
 } from './firebase';
 import { LogoMark } from './components/LogoMark';
+import { AmbientEffectsLayer } from './components/AmbientEffectsLayer';
 import { OverviewAndReportView } from './components/OverviewAndReportView';
 import { PlannerView } from './components/PlannerView';
+import { FlashcardsView } from './components/FlashcardsView';
 import { ExcelTimetableView } from './components/ExcelTimetableView';
 import { PomodoroPhase, PomodoroView } from './components/PomodoroView';
 import { StreakRewardsView } from './components/StreakRewardsView';
 import { PlatformAndBackupView } from './components/PlatformAndBackupView';
+import { WidgetView } from './components/WidgetView';
 import { SettingsModal } from './components/SettingsModal';
 import { FloatingWidget } from './components/FloatingWidget';
 import { ChatbotDrawer } from './components/ChatbotDrawer';
 import { FarewellOverlay } from './components/FarewellOverlay';
+import { IntroSplash } from './components/IntroSplash';
 
-type NavTab = 'overview' | 'planner' | 'timetable' | 'pomodoro' | 'rewards' | 'platform';
+type NavTab =
+  | 'overview'
+  | 'planner'
+  | 'flashcards'
+  | 'timetable'
+  | 'pomodoro'
+  | 'widget'
+  | 'rewards'
+  | 'platform';
 
 const STORAGE_KEY = 'lumenstudy_workspace_v1';
 
@@ -89,6 +115,7 @@ function loadInitialWorkspace(): StudyWorkspaceData {
       notes: Array.isArray(parsed.notes) ? parsed.notes : defaults.notes,
       timetable: Array.isArray(parsed.timetable) ? parsed.timetable : defaults.timetable,
       reports: Array.isArray(parsed.reports) ? parsed.reports : defaults.reports,
+      flashcards: Array.isArray(parsed.flashcards) ? parsed.flashcards : defaults.flashcards,
     };
   } catch {
     return createDefaultWorkspaceData();
@@ -126,6 +153,8 @@ export default function App() {
   // URL params (?widget=1, ?autostart=1)
   const searchParams = useMemo(() => new URLSearchParams(window.location.search), []);
   const isStandaloneWidget = searchParams.get('widget') === '1';
+  const shouldSkipIntro = searchParams.get('autostart') === '1' || isStandaloneWidget;
+  const [showIntro, setShowIntro] = useState<boolean>(() => !shouldSkipIntro);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -136,6 +165,10 @@ export default function App() {
 
   const triggerPlayClick = useCallback(() => {
     playSoftClick(workspace.settings.soundVolume, workspace.settings.soundEnabled);
+  }, [workspace.settings.soundVolume, workspace.settings.soundEnabled]);
+
+  const triggerTabTap = useCallback(() => {
+    playTabTap(workspace.settings.soundVolume, workspace.settings.soundEnabled);
   }, [workspace.settings.soundVolume, workspace.settings.soundEnabled]);
 
   const triggerCelebration = useCallback(
@@ -184,6 +217,34 @@ export default function App() {
     root.style.setProperty('--ui-font', `'${settings.uiFont}', system-ui, sans-serif`);
     root.style.setProperty('--name-font', `'${settings.nameFont}', Georgia, serif`);
   }, [workspace.settings]);
+
+  // Ambient focus soundscape controller (waits until intro splash finishes)
+  useEffect(() => {
+    const ambient = workspace.settings.ambientSound || 'none';
+    if (!workspace.settings.soundEnabled || ambient === 'none' || isStandaloneWidget || showIntro) {
+      stopAmbientSound();
+      return;
+    }
+    startAmbientSound(
+      ambient,
+      workspace.settings.ambientVolume ?? 0.45,
+      true,
+      workspace.settings.ambientLoop ?? true
+    );
+    return () => {
+      stopAmbientSound();
+    };
+  }, [
+    workspace.settings.ambientSound,
+    workspace.settings.soundEnabled,
+    workspace.settings.ambientLoop,
+    isStandaloneWidget,
+    showIntro,
+  ]);
+
+  useEffect(() => {
+    updateAmbientVolume(workspace.settings.ambientVolume ?? 0.45);
+  }, [workspace.settings.ambientVolume]);
 
   // Auto-Save to localStorage & debounced Firestore sync
   useEffect(() => {
@@ -510,6 +571,9 @@ export default function App() {
             : `Hoàn thành 100%: ${target?.title || 'Nhiệm vụ'}!`
         );
         return { ...prev, tasks: nextTasks, progress: nextProgress };
+      } else if (status === 'half' && target?.status !== 'half') {
+        playHalfProgressChime(workspace.settings.soundVolume, workspace.settings.soundEnabled);
+        return { ...prev, tasks: nextTasks };
       } else {
         triggerPlayClick();
         return { ...prev, tasks: nextTasks };
@@ -605,6 +669,55 @@ export default function App() {
     }
   };
 
+  // Flashcards handlers
+  const handleAddFlashcard = (front: string, back: string, subject: string) => {
+    const newCard: FlashcardItem = {
+      id: `fc-${Date.now()}`,
+      front,
+      back,
+      subject,
+      mastered: false,
+      createdAt: new Date().toISOString(),
+    };
+    setWorkspace((prev) => ({
+      ...prev,
+      flashcards: [newCard, ...(prev.flashcards || [])],
+    }));
+    showToast('Đã thêm thẻ ghi nhớ mới vào bộ ôn tập.');
+  };
+
+  const handleToggleFlashcardMastered = (id: string, mastered: boolean) => {
+    setWorkspace((prev) => {
+      const nextCards = (prev.flashcards || []).map((c) =>
+        c.id === id ? { ...c, mastered } : c
+      );
+      if (mastered) {
+        triggerCelebration('Tuyệt vời! Bạn vừa thuộc thêm một thẻ kiến thức (+5 điểm).');
+        return {
+          ...prev,
+          flashcards: nextCards,
+          progress: {
+            ...prev.progress,
+            points: prev.progress.points + 5,
+          },
+        };
+      }
+      triggerPlayClick();
+      return { ...prev, flashcards: nextCards };
+    });
+  };
+
+  const handleDeleteFlashcard = (id: string) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      flashcards: (prev.flashcards || []).filter((c) => c.id !== id),
+    }));
+  };
+
+  const handleFlipFlashcardSound = () => {
+    playFlipCardSound(workspace.settings.soundVolume, workspace.settings.soundEnabled);
+  };
+
   // Timetable handlers
   const handleUpdateTimetableCell = (rowId: string, day: DayKey, cell: TimetableCell) => {
     setWorkspace((prev) => ({
@@ -671,19 +784,32 @@ export default function App() {
     }
   };
 
+  const activeWidgetTask =
+    workspace.tasks.find((t) => t.id === activeTaskId) ||
+    workspace.tasks.find((t) => t.status !== 'done') ||
+    null;
+
+  const pinnedWidgetNote =
+    workspace.notes.find((n) => n.pinned) || workspace.notes[0] || null;
+
+  const widgetConfig: WidgetConfig = workspace.settings.widgetConfig ?? {
+    showTimer: true,
+    showNextTask: true,
+    showPinnedNote: true,
+    compactMode: false,
+  };
+
   // Standalone Widget Mode (?widget=1)
   if (isStandaloneWidget) {
-    const activeTask =
-      workspace.tasks.find((t) => t.id === activeTaskId) ||
-      workspace.tasks.find((t) => t.status !== 'done') ||
-      null;
     return (
       <FloatingWidget
         isOpen={true}
         isStandaloneWidget={true}
+        widgetConfig={widgetConfig}
         secondsLeft={secondsLeft}
         isRunning={isPomoRunning}
-        activeTask={activeTask}
+        activeTask={activeWidgetTask}
+        pinnedNote={pinnedWidgetNote}
         onToggleTimer={() => setIsPomoRunning((p) => !p)}
         onUpdateTaskStatus={handleUpdateTaskStatus}
         onCloseWidget={() => {}}
@@ -694,23 +820,30 @@ export default function App() {
   const navItems: { id: NavTab; label: string; icon: React.ReactNode }[] = [
     { id: 'overview', label: 'Tổng quan & Báo bài', icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: 'planner', label: 'Kế hoạch & Thống kê', icon: <CheckSquare className="w-4 h-4" /> },
+    { id: 'flashcards', label: 'Ôn Flashcards', icon: <Layers className="w-4 h-4" /> },
     { id: 'timetable', label: 'Thời khoá biểu', icon: <CalendarDays className="w-4 h-4" /> },
     { id: 'pomodoro', label: 'Pomodoro & Chuông', icon: <Timer className="w-4 h-4" /> },
+    { id: 'widget', label: 'Widget', icon: <PanelBottomOpen className="w-4 h-4" /> },
     { id: 'rewards', label: 'Chuỗi & Thành tựu', icon: <Award className="w-4 h-4" /> },
-    { id: 'platform', label: 'Đa nền tảng & ZIP', icon: <Archive className="w-4 h-4" /> },
+    { id: 'platform', label: 'Sao lưu & Đồng bộ', icon: <Archive className="w-4 h-4" /> },
   ];
 
-  const activeWidgetTask =
-    workspace.tasks.find((t) => t.id === activeTaskId) ||
-    workspace.tasks.find((t) => t.status !== 'done') ||
-    null;
-
   const isDarkNow = shouldUseDarkAppearance(workspace.settings.darkMode);
+  const activeAmbient = workspace.settings.ambientSound || 'none';
+  const isEco = Boolean(workspace.settings.ecoMode);
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-[var(--surface-bg)] text-[var(--text-primary)]">
-      {/* Sidebar Navigation */}
-      <aside className="lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-[var(--surface-border)] bg-[var(--surface-card)] flex flex-col justify-between">
+    <div className="min-h-screen relative overflow-x-hidden flex flex-col lg:flex-row bg-[var(--surface-bg)] text-[var(--text-primary)]">
+      <AmbientEffectsLayer
+        effectStyle={workspace.settings.effectStyle || 'gentle-aura'}
+        ecoMode={isEco}
+      />
+
+      {/* Fixed Desktop Taskbar / Sidebar Navigation (scrolls on mouse wheel hover) */}
+      <aside
+        aria-label="Thanh tác vụ ứng dụng"
+        className="relative lg:w-64 shrink-0 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto sidebar-hover-scroll border-b lg:border-b-0 lg:border-r border-[var(--surface-border)] bg-[var(--surface-card)] flex flex-col justify-between z-30"
+      >
         <div className="p-4 lg:p-5 space-y-5">
           {/* App Brand Zone (Clean Normal Font) */}
           <div className="flex items-center justify-between">
@@ -743,12 +876,12 @@ export default function App() {
                   key={item.id}
                   type="button"
                   onClick={() => {
-                    triggerPlayClick();
+                    triggerTabTap();
                     setActiveTab(item.id);
                   }}
                   className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-colors whitespace-nowrap shrink-0 text-left ${
                     active
-                      ? 'bg-[var(--accent-color)] text-white'
+                      ? 'bg-[var(--accent-color)] text-white shadow-sm'
                       : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-muted)]'
                   }`}
                 >
@@ -797,9 +930,9 @@ export default function App() {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="relative z-10 flex-1 flex flex-col min-w-0">
         {/* Top Workspace Bar */}
-        <header className="px-4 sm:px-6 lg:px-8 py-3 border-b border-[var(--surface-border)] bg-[var(--surface-card)]/90 backdrop-blur-sm flex items-center justify-between gap-3">
+        <header className="lg:sticky lg:top-0 lg:z-20 px-4 sm:px-6 lg:px-8 py-3 border-b border-[var(--surface-border)] bg-[var(--surface-card)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
               {navItems.find((n) => n.id === activeTab)?.label}
@@ -823,13 +956,50 @@ export default function App() {
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
-              aria-label="Bật hoặc tắt Widget màn hình"
+              aria-label={
+                activeAmbient !== 'none' && workspace.settings.soundEnabled
+                  ? 'Tắt nhạc nền đang phát'
+                  : 'Bật nhạc nền Paper Walls (Lặp)'
+              }
               onClick={() => {
                 triggerPlayClick();
-                setIsWidgetOpen((p) => !p);
+                if (activeAmbient !== 'none' && workspace.settings.soundEnabled) {
+                  updateSettings({ ambientSound: 'none' });
+                } else {
+                  updateSettings({
+                    soundEnabled: true,
+                    ambientSound: 'paper-walls',
+                    ambientLoop: true,
+                  });
+                }
               }}
-              className="p-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              title="Widget Thu Gọn (Alt+W)"
+              className={`p-2 rounded-xl border bg-[var(--surface-bg)] transition-colors ${
+                activeAmbient !== 'none' && workspace.settings.soundEnabled
+                  ? 'border-[var(--accent-color)] text-[var(--accent-text)]'
+                  : 'border-[var(--surface-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+              title="Bật/tắt nhanh nhạc nền Paper Walls (Vòng lặp)"
+            >
+              {activeAmbient !== 'none' && workspace.settings.soundEnabled ? (
+                <Music className="w-4 h-4" />
+              ) : (
+                <VolumeX className="w-4 h-4" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              aria-label="Mở mục Widget"
+              onClick={() => {
+                triggerTabTap();
+                setActiveTab('widget');
+              }}
+              className={`p-2 rounded-xl border bg-[var(--surface-bg)] transition-colors ${
+                activeTab === 'widget' || isWidgetOpen
+                  ? 'border-[var(--accent-color)] text-[var(--accent-text)]'
+                  : 'border-[var(--surface-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+              title="Mục Widget (Alt+W bật nổi)"
             >
               <PanelBottomOpen className="w-4 h-4" />
             </button>
@@ -883,108 +1053,161 @@ export default function App() {
         )}
 
         {/* Active View Viewport */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1280px] w-full mx-auto">
-          {activeTab === 'overview' && (
-            <OverviewAndReportView
-              appName="LumenStudy"
-              profileName={workspace.settings.profileName}
-              greetingText={workspace.settings.greetingText}
-              stats={stats}
-              streakCount={workspace.progress.streakCount}
-              points={workspace.progress.points}
-              reminders={reminders}
-              notes={workspace.notes}
-              reports={workspace.reports}
-              onOpenCustomizer={() => setIsSettingsOpen(true)}
-              onAddTasksFromReport={handleAddTasksFromReport}
-              onAddNote={handleAddNote}
-              onTogglePinNote={handleTogglePinNote}
-              onDeleteNote={handleDeleteNote}
-              onNavigateTab={(t) => setActiveTab(t)}
-              onPlayClick={triggerPlayClick}
-            />
-          )}
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 lg:pt-8 pb-24 max-w-[1280px] w-full mx-auto">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={isEco ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={isEco ? undefined : { opacity: 0, y: -4 }}
+              transition={{ duration: isEco ? 0 : 0.18, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {activeTab === 'overview' && (
+                <OverviewAndReportView
+                  appName="LumenStudy"
+                  profileName={workspace.settings.profileName}
+                  greetingText={workspace.settings.greetingText}
+                  stats={stats}
+                  streakCount={workspace.progress.streakCount}
+                  points={workspace.progress.points}
+                  reminders={reminders}
+                  notes={workspace.notes}
+                  reports={workspace.reports}
+                  onOpenCustomizer={() => setIsSettingsOpen(true)}
+                  onAddTasksFromReport={handleAddTasksFromReport}
+                  onAddNote={handleAddNote}
+                  onTogglePinNote={handleTogglePinNote}
+                  onDeleteNote={handleDeleteNote}
+                  onNavigateTab={(t) => {
+                    triggerTabTap();
+                    setActiveTab(t);
+                  }}
+                  onPlayClick={triggerPlayClick}
+                />
+              )}
 
-          {activeTab === 'planner' && (
-            <PlannerView
-              tasks={workspace.tasks}
-              stats={stats}
-              onAddTask={handleAddTask}
-              onUpdateStatus={handleUpdateTaskStatus}
-              onUpdateTimeSlot={handleUpdateTimeSlot}
-              onMoveTask={handleMoveTask}
-              onDeleteTask={handleDeleteTask}
-              onSmartArrange={handleSmartArrange}
-              onPlayClick={triggerPlayClick}
-            />
-          )}
+              {activeTab === 'planner' && (
+                <PlannerView
+                  tasks={workspace.tasks}
+                  stats={stats}
+                  dailyGoalMinutes={workspace.settings.dailyGoalMinutes ?? 120}
+                  totalStudyMinutes={workspace.progress.totalStudyMinutes}
+                  onAddTask={handleAddTask}
+                  onUpdateStatus={handleUpdateTaskStatus}
+                  onUpdateTimeSlot={handleUpdateTimeSlot}
+                  onMoveTask={handleMoveTask}
+                  onDeleteTask={handleDeleteTask}
+                  onSmartArrange={handleSmartArrange}
+                  onPlayClick={triggerPlayClick}
+                />
+              )}
 
-          {activeTab === 'timetable' && (
-            <ExcelTimetableView
-              rows={workspace.timetable}
-              onUpdateCell={handleUpdateTimetableCell}
-              onUpdateTimeLabel={handleUpdateTimeLabel}
-              onAddRow={handleAddTimetableRow}
-              onDeleteRow={handleDeleteTimetableRow}
-              onPlayClick={triggerPlayClick}
-            />
-          )}
+              {activeTab === 'flashcards' && (
+                <FlashcardsView
+                  cards={workspace.flashcards || []}
+                  onAddCard={handleAddFlashcard}
+                  onToggleMastered={handleToggleFlashcardMastered}
+                  onDeleteCard={handleDeleteFlashcard}
+                  onFlipSound={handleFlipFlashcardSound}
+                  onPlayClick={triggerPlayClick}
+                />
+              )}
 
-          {activeTab === 'pomodoro' && (
-            <PomodoroView
-              config={workspace.settings.pomodoroConfig}
-              phase={pomoPhase}
+              {activeTab === 'timetable' && (
+                <ExcelTimetableView
+                  rows={workspace.timetable}
+                  onUpdateCell={handleUpdateTimetableCell}
+                  onUpdateTimeLabel={handleUpdateTimeLabel}
+                  onAddRow={handleAddTimetableRow}
+                  onDeleteRow={handleDeleteTimetableRow}
+                  onPlayClick={triggerPlayClick}
+                />
+              )}
+
+              {activeTab === 'pomodoro' && (
+                <PomodoroView
+                  config={workspace.settings.pomodoroConfig}
+                  phase={pomoPhase}
+                  secondsLeft={secondsLeft}
+                  isRunning={isPomoRunning}
+                  bellStyle={workspace.settings.bellStyle}
+                  soundVolume={workspace.settings.soundVolume}
+                  soundEnabled={workspace.settings.soundEnabled}
+                  ambientSound={activeAmbient}
+                  ambientVolume={workspace.settings.ambientVolume ?? 0.45}
+                  ambientLoop={workspace.settings.ambientLoop ?? true}
+                  tasks={workspace.tasks}
+                  activeTaskId={activeTaskId}
+                  onSelectActiveTask={setActiveTaskId}
+                  onToggleRun={() => {
+                    triggerPlayClick();
+                    setIsPomoRunning((p) => !p);
+                  }}
+                  onReset={() => {
+                    triggerPlayClick();
+                    setIsPomoRunning(false);
+                    const targetMins =
+                      pomoPhase === 'focus'
+                        ? workspace.settings.pomodoroConfig.focusMinutes
+                        : pomoPhase === 'shortBreak'
+                        ? workspace.settings.pomodoroConfig.shortBreakMinutes
+                        : workspace.settings.pomodoroConfig.longBreakMinutes;
+                    setSecondsLeft(targetMins * 60);
+                  }}
+                  onSwitchPhase={(nextPhase) => {
+                    setIsPomoRunning(false);
+                    setPomoPhase(nextPhase);
+                    const m =
+                      nextPhase === 'focus'
+                        ? workspace.settings.pomodoroConfig.focusMinutes
+                        : nextPhase === 'shortBreak'
+                        ? workspace.settings.pomodoroConfig.shortBreakMinutes
+                        : workspace.settings.pomodoroConfig.longBreakMinutes;
+                    setSecondsLeft(m * 60);
+                  }}
+                  onUpdateConfig={(nextCfg: PomodoroConfig) => {
+                    updateSettings({ pomodoroConfig: nextCfg });
+                    if (!isPomoRunning) {
+                      const m =
+                        pomoPhase === 'focus'
+                          ? nextCfg.focusMinutes
+                          : pomoPhase === 'shortBreak'
+                          ? nextCfg.shortBreakMinutes
+                          : nextCfg.longBreakMinutes;
+                      setSecondsLeft(m * 60);
+                    }
+                  }}
+                  onUpdateSound={(patch: {
+                    bellStyle?: BellStyle;
+                    soundVolume?: number;
+                    soundEnabled?: boolean;
+                    ambientSound?: AmbientSoundStyle;
+                    ambientVolume?: number;
+                    ambientLoop?: boolean;
+                  }) => updateSettings(patch)}
+                  onPlayClick={triggerPlayClick}
+                />
+              )}
+
+          {activeTab === 'widget' && (
+            <WidgetView
+              isFloatingOpen={isWidgetOpen}
+              onToggleFloating={() => setIsWidgetOpen((p) => !p)}
+              widgetConfig={widgetConfig}
+              onUpdateWidgetConfig={(patch) =>
+                updateSettings({
+                  widgetConfig: { ...widgetConfig, ...patch },
+                })
+              }
               secondsLeft={secondsLeft}
               isRunning={isPomoRunning}
-              bellStyle={workspace.settings.bellStyle}
-              soundVolume={workspace.settings.soundVolume}
-              soundEnabled={workspace.settings.soundEnabled}
-              tasks={workspace.tasks}
-              activeTaskId={activeTaskId}
-              onSelectActiveTask={setActiveTaskId}
-              onToggleRun={() => {
+              onToggleTimer={() => {
                 triggerPlayClick();
                 setIsPomoRunning((p) => !p);
               }}
-              onReset={() => {
-                triggerPlayClick();
-                setIsPomoRunning(false);
-                const targetMins =
-                  pomoPhase === 'focus'
-                    ? workspace.settings.pomodoroConfig.focusMinutes
-                    : pomoPhase === 'shortBreak'
-                    ? workspace.settings.pomodoroConfig.shortBreakMinutes
-                    : workspace.settings.pomodoroConfig.longBreakMinutes;
-                setSecondsLeft(targetMins * 60);
-              }}
-              onSwitchPhase={(nextPhase) => {
-                setIsPomoRunning(false);
-                setPomoPhase(nextPhase);
-                const m =
-                  nextPhase === 'focus'
-                    ? workspace.settings.pomodoroConfig.focusMinutes
-                    : nextPhase === 'shortBreak'
-                    ? workspace.settings.pomodoroConfig.shortBreakMinutes
-                    : workspace.settings.pomodoroConfig.longBreakMinutes;
-                setSecondsLeft(m * 60);
-              }}
-              onUpdateConfig={(nextCfg: PomodoroConfig) => {
-                updateSettings({ pomodoroConfig: nextCfg });
-                if (!isPomoRunning) {
-                  const m =
-                    pomoPhase === 'focus'
-                      ? nextCfg.focusMinutes
-                      : pomoPhase === 'shortBreak'
-                      ? nextCfg.shortBreakMinutes
-                      : nextCfg.longBreakMinutes;
-                  setSecondsLeft(m * 60);
-                }
-              }}
-              onUpdateSound={(patch: {
-                bellStyle?: BellStyle;
-                soundVolume?: number;
-                soundEnabled?: boolean;
-              }) => updateSettings(patch)}
+              tasks={workspace.tasks}
+              pinnedNote={pinnedWidgetNote}
+              onUpdateTaskStatus={handleUpdateTaskStatus}
               onPlayClick={triggerPlayClick}
             />
           )}
@@ -1037,29 +1260,68 @@ export default function App() {
                 setWorkspace(restored);
                 setSecondsLeft(restored.settings.pomodoroConfig.focusMinutes * 60);
               }}
-              onOpenWidget={() => setIsWidgetOpen(true)}
+              onResetWorkspace={(mode) => {
+                const next =
+                  mode === 'blank'
+                    ? createBlankWorkspaceData(workspace.settings)
+                    : createDefaultWorkspaceData();
+                setIsPomoRunning(false);
+                setPomoPhase('focus');
+                setWorkspace(next);
+                setSecondsLeft(next.settings.pomodoroConfig.focusMinutes * 60);
+                try {
+                  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+                  setHasUnsavedChanges(false);
+                } catch {
+                  // Ignore storage errors
+                }
+                showToast(
+                  mode === 'blank'
+                    ? 'Đã làm sạch toàn bộ dữ liệu để bạn bắt đầu test từ đầu.'
+                    : 'Đã khôi phục dữ liệu mẫu mặc định.'
+                );
+              }}
               onPlayReward={() => triggerCelebration()}
               onPlayClick={triggerPlayClick}
             />
           )}
+            </motion.div>
+          </AnimatePresence>
         </main>
       </div>
 
       {/* Overlays & Companions */}
+      <IntroSplash
+        isOpen={showIntro}
+        accentColor={workspace.settings.themeColor}
+        taskCount={workspace.tasks.length}
+        noteCount={workspace.notes.length}
+        soundVolume={workspace.settings.soundVolume}
+        onComplete={() => {
+          setShowIntro(false);
+        }}
+      />
+
       <SettingsModal
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         settings={workspace.settings}
         onUpdateSettings={updateSettings}
+        onReplayIntro={() => {
+          setIsSettingsOpen(false);
+          setShowIntro(true);
+        }}
         onPlayClick={triggerPlayClick}
       />
 
       <FloatingWidget
         isOpen={isWidgetOpen}
         isStandaloneWidget={false}
+        widgetConfig={widgetConfig}
         secondsLeft={secondsLeft}
         isRunning={isPomoRunning}
         activeTask={activeWidgetTask}
+        pinnedNote={pinnedWidgetNote}
         onToggleTimer={() => {
           triggerPlayClick();
           setIsPomoRunning((p) => !p);

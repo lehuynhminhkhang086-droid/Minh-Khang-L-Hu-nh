@@ -65,6 +65,65 @@ export function computeTaskStats(tasks: StudyTask[]): TaskStats {
   };
 }
 
+export interface PieChartSegment {
+  key: 'done' | 'half' | 'todo';
+  label: string;
+  count: number;
+  percent: number;
+  fraction: number;
+  offsetFraction: number;
+  color: string;
+}
+
+export function computePieChartSegments(stats: TaskStats): PieChartSegment[] {
+  const total = stats.total;
+  if (total === 0) {
+    return [
+      { key: 'done', label: 'Hoàn thành (100%)', count: 0, percent: 0, fraction: 0, offsetFraction: 0, color: 'var(--accent-color)' },
+      { key: 'half', label: 'Hoàn thành 50%', count: 0, percent: 0, fraction: 0, offsetFraction: 0, color: '#D97706' },
+      { key: 'todo', label: 'Chưa hoàn thành', count: 0, percent: 0, fraction: 0, offsetFraction: 0, color: 'var(--surface-border)' },
+    ];
+  }
+
+  const donePct = Math.round((stats.done / total) * 100);
+  const halfPct = Math.round((stats.half / total) * 100);
+  const todoPct = Math.max(0, 100 - donePct - halfPct);
+
+  const doneFrac = stats.done / total;
+  const halfFrac = stats.half / total;
+  const todoFrac = stats.todo / total;
+
+  return [
+    {
+      key: 'done',
+      label: 'Hoàn thành (100%)',
+      count: stats.done,
+      percent: donePct,
+      fraction: doneFrac,
+      offsetFraction: 0,
+      color: 'var(--accent-color)',
+    },
+    {
+      key: 'half',
+      label: 'Hoàn thành 50%',
+      count: stats.half,
+      percent: halfPct,
+      fraction: halfFrac,
+      offsetFraction: doneFrac,
+      color: '#D97706',
+    },
+    {
+      key: 'todo',
+      label: 'Chưa hoàn thành',
+      count: stats.todo,
+      percent: todoPct,
+      fraction: todoFrac,
+      offsetFraction: doneFrac + halfFrac,
+      color: '#B5ACA0',
+    },
+  ];
+}
+
 function formatHHMM(totalMinutesFromMidnight: number): string {
   const wrapped = ((totalMinutesFromMidnight % 1440) + 1440) % 1440;
   const h = Math.floor(wrapped / 60);
@@ -317,5 +376,19 @@ export function validateBackupPayload(raw: unknown): StudyWorkspaceData {
     notes: Array.isArray(obj.notes) ? obj.notes : defaults.notes,
     timetable: sanitizedTimetable,
     reports: Array.isArray(obj.reports) ? obj.reports : [],
+    flashcards: Array.isArray(obj.flashcards) ? obj.flashcards : defaults.flashcards,
   };
+}
+
+export function getTimeOfDayTip(hour: number = new Date().getHours()): string {
+  if (hour >= 5 && hour < 11) {
+    return 'Buổi sáng tỉnh táo — rất hợp để giải các bài tập tư duy hoặc ôn công thức mới.';
+  }
+  if (hour >= 11 && hour < 14) {
+    return 'Buổi trưa nhẹ nhàng — hãy ôn nhanh flashcard 10 phút rồi nghỉ mắt một chút nhé.';
+  }
+  if (hour >= 14 && hour < 18) {
+    return 'Buổi chiều ổn định — ưu tiên hoàn thành nốt các bài đang dở 50% từ sáng.';
+  }
+  return 'Buổi tối yên tĩnh — bật âm thanh mưa nhẹ và học một phiên Pomodoro 25 phút thật êm.';
 }

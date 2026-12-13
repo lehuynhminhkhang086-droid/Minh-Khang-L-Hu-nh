@@ -20,7 +20,7 @@ export async function exportWorkspaceZip(data: StudyWorkspaceData): Promise<void
       `Người dùng: ${data.settings.profileName}\n` +
       `Số bài tập: ${data.tasks.length}\n` +
       `Chuỗi ngày: ${data.progress.streakCount}\n` +
-      `\nĐể khôi phục: Mở LumenStudy -> Lưu trữ & Đa nền tảng -> Chọn "Khôi phục từ file .zip" và tải file này lên.`
+      `\nĐể khôi phục: Mở LumenStudy -> Sao lưu & Đồng bộ -> Chọn "Bỏ file .zip vào để khôi phục" và tải file này lên.`
   );
 
   const blob = await zip.generateAsync({ type: 'blob' });

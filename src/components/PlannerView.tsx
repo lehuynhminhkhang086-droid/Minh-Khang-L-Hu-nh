@@ -6,15 +6,19 @@ import {
   Clock,
   ListFilter,
   Plus,
+  Search,
   Sparkles,
   Trash2,
 } from 'lucide-react';
 import { StudyTask, TaskPriority, TaskStatus } from '../types/study';
 import { TaskStats } from '../utils/studyLogic';
+import { StatsDonutChart } from './StatsDonutChart';
 
 interface PlannerViewProps {
   tasks: StudyTask[];
   stats: TaskStats;
+  dailyGoalMinutes: number;
+  totalStudyMinutes: number;
   onAddTask: (task: {
     title: string;
     subject: string;
@@ -35,6 +39,8 @@ interface PlannerViewProps {
 export const PlannerView: React.FC<PlannerViewProps> = ({
   tasks,
   stats,
+  dailyGoalMinutes,
+  totalStudyMinutes,
   onAddTask,
   onUpdateStatus,
   onUpdateTimeSlot,
@@ -44,6 +50,7 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   onPlayClick,
 }) => {
   const [filter, setFilter] = useState<'all' | TaskStatus>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [startHour, setStartHour] = useState(19);
   const [showAddForm, setShowAddForm] = useState(false);
 
@@ -56,7 +63,15 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
   const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
 
-  const filteredTasks = tasks.filter((t) => (filter === 'all' ? true : t.status === filter));
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredTasks = tasks.filter((t) => {
+    const matchStatus = filter === 'all' ? true : t.status === filter;
+    const matchSearch =
+      !normalizedQuery ||
+      t.title.toLowerCase().includes(normalizedQuery) ||
+      t.subject.toLowerCase().includes(normalizedQuery);
+    return matchStatus && matchSearch;
+  });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -80,21 +95,17 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
     setShowAddForm(false);
   };
 
-  const donePct = stats.total === 0 ? 0 : Math.round((stats.done / stats.total) * 100);
-  const halfPct = stats.total === 0 ? 0 : Math.round((stats.half / stats.total) * 100);
-  const todoPct = stats.total === 0 ? 0 : Math.max(0, 100 - donePct - halfPct);
-
   return (
     <div className="space-y-6">
-      {/* Statistics Summary Table & Visual Bar */}
+      {/* Statistics Circular Donut Chart */}
       <section className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-              Bảng thống kê & phân chia kế hoạch học tập
+              Sơ đồ thống kê & phân chia kế hoạch học tập
             </h2>
             <p className="text-xs text-[var(--text-secondary)]">
-              Theo dõi chính xác số bài đã hoàn thành, đang làm 50% và chưa bắt đầu.
+              Nhấp vào phần biểu đồ tròn hoặc danh mục để lọc nhanh bài hoàn thành 100%, 50% và chưa làm.
             </p>
           </div>
           <div className="text-right">
@@ -102,50 +113,37 @@ export const PlannerView: React.FC<PlannerViewProps> = ({
               {stats.completionPercent}%
             </span>
             <p className="text-xs text-[var(--text-secondary)] tabular-nums">
-              {stats.completedMinutes}/{stats.totalMinutes} phút hoàn thành
+              {stats.completedMinutes}/{stats.totalMinutes} phút hoàn thành · Mục tiêu ngày{' '}
+              {totalStudyMinutes}/{dailyGoalMinutes}p
             </p>
           </div>
         </div>
 
-        {/* Stacked Progress Bar */}
-        <div className="h-3 w-full rounded-full overflow-hidden bg-[var(--surface-muted)] flex">
-          <div
-            style={{ width: `${donePct}%`, backgroundColor: 'var(--accent-color)' }}
-            className="h-full transition-all duration-300"
-            title={`Hoàn thành 100%: ${stats.done} bài`}
-          />
-          <div
-            style={{ width: `${halfPct}%` }}
-            className="h-full bg-amber-500/80 transition-all duration-300"
-            title={`Hoàn thành 50%: ${stats.half} bài`}
-          />
-        </div>
-
-        {/* Breakdown Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-          <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-4 py-3 flex items-center justify-between">
-            <span className="text-[var(--text-secondary)]">Hoàn thành (100%)</span>
-            <span className="font-semibold tabular-nums text-[var(--text-primary)]">
-              {stats.done} bài ({donePct}%)
-            </span>
-          </div>
-          <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-4 py-3 flex items-center justify-between">
-            <span className="text-[var(--text-secondary)]">Hoàn thành 50%</span>
-            <span className="font-semibold tabular-nums text-amber-700 dark:text-amber-400">
-              {stats.half} bài ({halfPct}%)
-            </span>
-          </div>
-          <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-4 py-3 flex items-center justify-between">
-            <span className="text-[var(--text-secondary)]">Chưa hoàn thành</span>
-            <span className="font-semibold tabular-nums text-[var(--text-primary)]">
-              {stats.todo} bài ({todoPct}%)
-            </span>
-          </div>
-        </div>
+        <StatsDonutChart
+          stats={stats}
+          activeFilter={filter}
+          onSelectSegment={(next) => {
+            onPlayClick();
+            setFilter(next);
+          }}
+        />
       </section>
 
-      {/* Toolbar: Filters + Smart Arrange + Add Task */}
+      {/* Toolbar: Filters + Search + Smart Arrange + Add Task */}
       <section className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative flex-1 min-w-[200px] max-w-xs">
+            <Search className="w-4 h-4 text-[var(--text-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              aria-label="Tìm kiếm bài tập hoặc môn học"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Tìm bài tập hoặc môn học..."
+              className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] pl-9 pr-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-color)]"
+            />
+          </div>
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[var(--surface-muted)]" role="tablist" aria-label="Lọc nhiệm vụ">
             {(

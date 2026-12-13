@@ -1,8 +1,25 @@
 export type TaskStatus = 'todo' | 'half' | 'done';
 export type TaskPriority = 'high' | 'medium' | 'low';
 export type DarkModeSetting = 'auto' | 'light' | 'dark';
-export type BellStyle = 'soft-chime' | 'wooden-marimba' | 'singing-bowl' | 'raindrop';
+export type BellStyle =
+  | 'soft-chime'
+  | 'wooden-marimba'
+  | 'singing-bowl'
+  | 'raindrop'
+  | 'wind-chime'
+  | 'celesta';
+export type AmbientSoundStyle = 'none' | 'paper-walls' | 'soft-rain' | 'warm-lofi' | 'forest-breeze';
+export type EffectStyle = 'gentle-aura' | 'floating-petals' | 'paper-grain' | 'minimal';
 export type StorageMode = 'local' | 'cloud';
+
+export interface FlashcardItem {
+  id: string;
+  front: string;
+  back: string;
+  subject: string;
+  mastered: boolean;
+  createdAt: string;
+}
 
 export interface PomodoroConfig {
   focusMinutes: number;
@@ -60,6 +77,13 @@ export interface StudyReport {
   createdAt: string;
 }
 
+export interface WidgetConfig {
+  showTimer: boolean;
+  showNextTask: boolean;
+  showPinnedNote: boolean;
+  compactMode: boolean;
+}
+
 export interface UserProfileSettings {
   profileName: string;
   greetingText: string;
@@ -68,13 +92,19 @@ export interface UserProfileSettings {
   themeColor: string;
   themeSurface: string;
   darkMode: DarkModeSetting;
+  effectStyle?: EffectStyle;
   autoSave: boolean;
   ecoMode: boolean;
   soundEnabled: boolean;
   soundVolume: number;
   bellStyle: BellStyle;
+  ambientSound?: AmbientSoundStyle;
+  ambientVolume?: number;
+  ambientLoop?: boolean;
+  dailyGoalMinutes?: number;
   storageMode: StorageMode;
   pomodoroConfig: PomodoroConfig;
+  widgetConfig?: WidgetConfig;
 }
 
 export interface ProgressStats {
@@ -95,6 +125,7 @@ export interface StudyWorkspaceData {
   notes: QuickNote[];
   timetable: TimetableRow[];
   reports: StudyReport[];
+  flashcards?: FlashcardItem[];
 }
 
 export interface AchievementDef {
@@ -126,6 +157,23 @@ export const THEME_SURFACE_PRESETS = [
   { id: 'ivory-slate', label: 'Trắng Ngà & Xanh Chàm', bg: '#F7F6F2', card: '#FFFFFF', border: '#E2E4E9', accent: '#2C4A6E' },
   { id: 'sand-espresso', label: 'Cát Ấm & Nâu Espresso', bg: '#F4EDE2', card: '#FFFDF9', border: '#E2D6C5', accent: '#6E473B' },
   { id: 'oat-plum', label: 'Yến Mạch & Mận Trầm', bg: '#F6F1F3', card: '#FFFFFF', border: '#E5DCE0', accent: '#6B3E5B' },
+  { id: 'sage-botanical', label: 'Lá Bạch Đàn & Rêu Dịu', bg: '#F1F5F2', card: '#FFFFFF', border: '#DCE5DF', accent: '#2D6A4F' },
+  { id: 'blush-clay', label: 'Anh Đào Nhạt & Gốm Ấm', bg: '#FAF3F3', card: '#FFFFFF', border: '#EAD9DA', accent: '#A44A54' },
+  { id: 'honey-cream', label: 'Nắng Mai & Hổ Phách', bg: '#FBF6EC', card: '#FFFDF9', border: '#EAE0CC', accent: '#B4691E' },
+  { id: 'mist-sky', label: 'Sương Lam & Than Chì', bg: '#F2F5F8', card: '#FFFFFF', border: '#DDE4EC', accent: '#3B5B84' },
+];
+
+export const ACCENT_SWATCHES = [
+  '#2F5D50',
+  '#2D6A4F',
+  '#2C4A6E',
+  '#3B5B84',
+  '#6E473B',
+  '#B4691E',
+  '#A44A54',
+  '#6B3E5B',
+  '#4F46E5',
+  '#0F766E',
 ];
 
 export const TIMETABLE_CELL_COLORS = [
@@ -218,16 +266,27 @@ export function createDefaultWorkspaceData(): StudyWorkspaceData {
       themeColor: '#2F5D50',
       themeSurface: 'warm-linen',
       darkMode: 'auto',
+      effectStyle: 'gentle-aura',
       autoSave: true,
       ecoMode: false,
       soundEnabled: true,
       soundVolume: 0.45,
       bellStyle: 'soft-chime',
+      ambientSound: 'paper-walls',
+      ambientVolume: 0.45,
+      ambientLoop: true,
+      dailyGoalMinutes: 120,
       storageMode: 'local',
       pomodoroConfig: {
         focusMinutes: 25,
         shortBreakMinutes: 5,
         longBreakMinutes: 15,
+      },
+      widgetConfig: {
+        showTimer: true,
+        showNextTask: true,
+        showPinnedNote: true,
+        compactMode: false,
       },
     },
     progress: {
@@ -384,5 +443,74 @@ export function createDefaultWorkspaceData(): StudyWorkspaceData {
       },
     ],
     reports: [],
+    flashcards: [
+      {
+        id: 'fc-seed-1',
+        front: 'Công thức tích phân từng phần (Integration by parts)?',
+        back: '∫ u dv = u·v − ∫ v du\nThứ tự ưu tiên đặt u: Nhất lô, nhì đa, tam lượng, tứ mũ.',
+        subject: 'Toán Giải tích',
+        mastered: false,
+        createdAt: now,
+      },
+      {
+        id: 'fc-seed-2',
+        front: 'Cấu trúc câu điều kiện loại 3 trong Tiếng Anh?',
+        back: 'If + S + had + V3/ed, S + would/could + have + V3/ed\n(Diễn tả giả định trái với quá khứ).',
+        subject: 'Tiếng Anh',
+        mastered: true,
+        createdAt: now,
+      },
+      {
+        id: 'fc-seed-3',
+        front: 'Định luật bảo toàn cơ năng phát biểu thế nào?',
+        back: 'Khi vật chỉ chịu tác dụng của lực thế (trọng lực, lực đàn hồi), cơ năng W = Wđ + Wt là một đại lượng bảo toàn.',
+        subject: 'Vật Lý',
+        mastered: false,
+        createdAt: now,
+      },
+    ],
+  };
+}
+
+export function createBlankWorkspaceData(
+  keepSettings?: UserProfileSettings
+): StudyWorkspaceData {
+  const defaults = createDefaultWorkspaceData();
+  const now = new Date().toISOString();
+  const baseRowId = `slot-${Date.now()}`;
+  return {
+    version: 1,
+    settings: keepSettings ? { ...defaults.settings, ...keepSettings } : defaults.settings,
+    progress: {
+      streakCount: 0,
+      longestStreak: 0,
+      lastStudyDate: '',
+      totalStudyMinutes: 0,
+      pomodoroCount: 0,
+      points: 0,
+      unlockedAchievements: [],
+    },
+    tasks: [],
+    notes: [],
+    timetable: [
+      {
+        id: baseRowId,
+        rowIndex: 0,
+        timeLabel: 'Tiết 1-2 (07:30)',
+        cells: {
+          mon: createEmptyCell(),
+          tue: createEmptyCell(),
+          wed: createEmptyCell(),
+          thu: createEmptyCell(),
+          fri: createEmptyCell(),
+          sat: createEmptyCell(),
+          sun: createEmptyCell(),
+        },
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    reports: [],
+    flashcards: [],
   };
 }

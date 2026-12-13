@@ -173,3 +173,43 @@ test('generateSmartReminders and exportTimetableToCsv produce valid outputs', ()
   assert.ok(csv.includes('Thứ 2'));
   assert.ok(csv.includes('Toán Giải tích'));
 });
+
+test('computePieChartSegments calculates exact fractions and 100% total for donut chart', async () => {
+  const { computePieChartSegments } = await import('./studyLogic');
+  const segments = computePieChartSegments({
+    total: 4,
+    done: 1,
+    half: 1,
+    todo: 2,
+    completionPercent: 38,
+    totalMinutes: 120,
+    completedMinutes: 45,
+  });
+  assert.equal(segments.length, 3);
+  assert.equal(segments[0].percent, 25);
+  assert.equal(segments[1].percent, 25);
+  assert.equal(segments[2].percent, 50);
+  assert.equal(segments[0].offsetFraction, 0);
+  assert.equal(segments[1].offsetFraction, 0.25);
+  assert.equal(segments[2].offsetFraction, 0.5);
+
+  const emptySegments = computePieChartSegments({
+    total: 0,
+    done: 0,
+    half: 0,
+    todo: 0,
+    completionPercent: 0,
+    totalMinutes: 0,
+    completedMinutes: 0,
+  });
+  assert.equal(emptySegments.every((s) => s.fraction === 0 && s.percent === 0), true);
+});
+
+test('getTimeOfDayTip and validateBackupPayload preserve flashcards', async () => {
+  const { getTimeOfDayTip } = await import('./studyLogic');
+  assert.ok(getTimeOfDayTip(8).includes('Buổi sáng'));
+  assert.ok(getTimeOfDayTip(20).includes('Buổi tối'));
+  const seed = createDefaultWorkspaceData();
+  const restored = validateBackupPayload(JSON.parse(JSON.stringify(seed)));
+  assert.equal(restored.flashcards?.length, seed.flashcards?.length);
+});

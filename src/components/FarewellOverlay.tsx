@@ -43,7 +43,7 @@ export const FarewellOverlay: React.FC<FarewellOverlayProps> = ({
             className="max-w-xl w-full space-y-6"
           >
             <div className="flex justify-center">
-              <LogoMark className="w-16 h-16" />
+              <LogoMark className="w-20 h-20 rounded-2xl" />
             </div>
 
             <div className="space-y-2">

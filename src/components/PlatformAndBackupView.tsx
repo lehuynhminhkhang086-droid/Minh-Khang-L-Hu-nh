@@ -5,15 +5,13 @@ import {
   Cloud,
   Download,
   HardDrive,
-  Laptop,
   LogOut,
-  Monitor,
   RefreshCw,
-  Smartphone,
+  RotateCcw,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import { StorageMode, StudyWorkspaceData } from '../types/study';
-import { usePWAInstall } from '../hooks/usePWAInstall';
 import { exportWorkspaceZip, importWorkspaceZip } from '../utils/zipBackup';
 
 interface PlatformAndBackupViewProps {
@@ -26,7 +24,7 @@ interface PlatformAndBackupViewProps {
   onSyncNow: () => Promise<void>;
   onChangeStorageMode: (mode: StorageMode) => void;
   onRestoreWorkspace: (data: StudyWorkspaceData) => void;
-  onOpenWidget: () => void;
+  onResetWorkspace: (mode: 'default' | 'blank') => void;
   onPlayReward: () => void;
   onPlayClick: () => void;
 }
@@ -41,14 +39,13 @@ export const PlatformAndBackupView: React.FC<PlatformAndBackupViewProps> = ({
   onSyncNow,
   onChangeStorageMode,
   onRestoreWorkspace,
-  onOpenWidget,
+  onResetWorkspace,
   onPlayReward,
   onPlayClick,
 }) => {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
   const [zipStatus, setZipStatus] = useState<string | null>(null);
   const [zipError, setZipError] = useState<string | null>(null);
+  const [confirmResetMode, setConfirmResetMode] = useState<'default' | 'blank' | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleExportZip = async () => {
@@ -82,52 +79,16 @@ export const PlatformAndBackupView: React.FC<PlatformAndBackupViewProps> = ({
     }
   };
 
-  const handleDownloadDesktopLauncher = (platform: 'windows' | 'linux' | 'mac') => {
-    onPlayClick();
-    const url = window.location.origin;
-    if (platform === 'windows') {
-      const batContent = `@echo off\r\nREM LumenStudy Windows Desktop & Taskbar App Launcher\r\nstart "" msedge --app="${url}"\r\nif errorlevel 1 start "" chrome --app="${url}"\r\n`;
-      const blob = new Blob([batContent], { type: 'text/plain;charset=utf-8' });
-      const dl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = dl;
-      a.download = 'LumenStudy-Windows-App.bat';
-      a.click();
-      URL.revokeObjectURL(dl);
-      setZipStatus('Đã tải bộ khởi chạy Windows App (.bat). Bạn có thể chạy hoặc ghim vào Taskbar.');
-    } else if (platform === 'linux') {
-      const desktopContent = `[Desktop Entry]\nName=LumenStudy\nComment=Khong gian hoc tap toi gian\nExec=xdg-open ${url}\nTerminal=false\nType=Application\nCategories=Education;\n`;
-      const blob = new Blob([desktopContent], { type: 'text/plain;charset=utf-8' });
-      const dl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = dl;
-      a.download = 'LumenStudy.desktop';
-      a.click();
-      URL.revokeObjectURL(dl);
-      setZipStatus('Đã tải bộ khởi chạy Linux (.desktop).');
-    } else {
-      const commandContent = `#!/bin/bash\nopen -a "Google Chrome" --args --app="${url}" || open "${url}"\n`;
-      const blob = new Blob([commandContent], { type: 'text/plain;charset=utf-8' });
-      const dl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = dl;
-      a.download = 'LumenStudy-Mac.command';
-      a.click();
-      URL.revokeObjectURL(dl);
-      setZipStatus('Đã tải bộ khởi chạy macOS (.command).');
-    }
-  };
-
   return (
     <div className="space-y-6">
-      {/* Section 1: 2 Storage Modes + Gmail Real-time Sync */}
+      {/* 2 Storage Modes + Gmail Real-time Sync */}
       <section className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-6 space-y-5">
         <div>
           <h2 className="text-lg font-semibold text-[var(--text-primary)]">
             2 Cách lưu trữ dữ liệu & Đồng bộ Gmail thời gian thực
           </h2>
           <p className="text-xs text-[var(--text-secondary)]">
-            Dữ liệu luôn được lưu sẵn trên máy bạn để hoạt động mượt mà khi mất mạng. Chọn thêm cách lưu trữ hoặc sao lưu bên dưới.
+            Chọn lưu trực tiếp trên thiết bị (kèm sao lưu file .zip) hoặc đăng nhập Gmail để đồng bộ thời gian thực.
           </p>
         </div>
 
@@ -187,7 +148,7 @@ export const PlatformAndBackupView: React.FC<PlatformAndBackupViewProps> = ({
                   Cách 2 · Lưu tại máy tôi (Local) hoặc Đồng bộ Gmail
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
-                  Chế độ <strong>Lưu tại máy</strong> chỉ giữ dữ liệu trên trình duyệt này (xoá trình duyệt là mất). Đăng nhập Gmail để đồng bộ thời gian thực qua iOS, Android, Win, Linux, Mac.
+                  Chế độ <strong>Lưu tại máy</strong> chỉ giữ dữ liệu trên thiết bị này (xoá dữ liệu trình duyệt là mất). Đăng nhập Gmail để đồng bộ thời gian thực trên mọi thiết bị.
                 </p>
               </div>
             </div>
@@ -261,148 +222,75 @@ export const PlatformAndBackupView: React.FC<PlatformAndBackupViewProps> = ({
         )}
       </section>
 
-      {/* Section 2: Cross-Platform Installers + Taskbar / Home Screen Widget */}
-      <section className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-              Cài đặt đa nền tảng & Widget Màn hình chính / Taskbar
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Chạy mượt như ứng dụng gốc trên Windows, Android, iOS, macOS và Linux; hỗ trợ Widget thu gọn trên màn hình và thanh Taskbar.
-            </p>
-          </div>
+      {/* Clean / Reset App Data for Testing */}
+      <section className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-6 space-y-4">
+        <div>
+          <h2 className="text-base font-semibold text-[var(--text-primary)]">
+            Làm mới ứng dụng (Clean App)
+          </h2>
+          <p className="text-xs text-[var(--text-secondary)]">
+            Đặt lại dữ liệu về trạng thái sạch ban đầu để kiểm tra lại toàn bộ tính năng từ đầu.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => {
               onPlayClick();
-              onOpenWidget();
+              setConfirmResetMode('blank');
             }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium text-white bg-[var(--accent-color)] hover:opacity-95 whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium border border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--text-primary)] hover:border-red-400"
           >
-            <Monitor className="w-4 h-4" />
-            Bật Widget Thu Gọn / Taskbar
+            <Trash2 className="w-3.5 h-3.5 text-red-600 dark:text-red-400" />
+            Xoá trắng dữ liệu để test từ đầu
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              onPlayClick();
+              setConfirmResetMode('default');
+            }}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium border border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--text-primary)] hover:border-[var(--accent-color)]"
+          >
+            <RotateCcw className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+            Khôi phục dữ liệu mẫu mặc định
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {/* Windows */}
-          <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] p-4 flex flex-col justify-between gap-3">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-                <Monitor className="w-4 h-4 text-[var(--accent-text)]" />
-                Windows & Taskbar
-              </div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Cài thành app cửa sổ riêng (Edge/Chrome) để ghim trực tiếp lên thanh Taskbar và dùng Widget gọn.
-              </p>
-            </div>
-            <div className="flex flex-col gap-2">
-              {isInstallable && !isInstalled && (
-                <button
-                  type="button"
-                  onClick={install}
-                  className="w-full py-2 rounded-lg text-xs font-medium text-white bg-[var(--accent-color)]"
-                >
-                  Cài đặt ngay lên máy
-                </button>
-              )}
+        {confirmResetMode && (
+          <div className="rounded-xl border border-[var(--accent-color)] bg-[var(--accent-soft)] p-4 flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-[var(--text-primary)]">
+              {confirmResetMode === 'blank'
+                ? 'Xác nhận xoá toàn bộ bài tập, ghi chú, chuỗi ngày và báo bài hiện tại để bắt đầu lại trắng hoàn toàn?'
+                : 'Xác nhận đưa toàn bộ ứng dụng về dữ liệu mẫu sạch ban đầu?'}
+            </p>
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => handleDownloadDesktopLauncher('windows')}
-                className="w-full py-2 rounded-lg text-xs font-medium border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)]"
+                onClick={() => setConfirmResetMode(null)}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-secondary)]"
               >
-                Tải bộ chạy Windows (.bat)
-              </button>
-            </div>
-          </div>
-
-          {/* Android */}
-          <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] p-4 flex flex-col justify-between gap-3">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-                <Smartphone className="w-4 h-4 text-[var(--accent-text)]" />
-                Android
-              </div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Cài đặt PWA trực tiếp từ Chrome lên màn hình chính Android, chạy toàn màn hình không thanh địa chỉ.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onPlayClick();
-                if (isInstallable) {
-                  install();
-                } else {
-                  setZipStatus('Trên Android Chrome: mở menu ⋮ -> chọn "Cài đặt ứng dụng" / "Thêm vào màn hình chính".');
-                }
-              }}
-              className="w-full py-2 rounded-lg text-xs font-medium border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)]"
-            >
-              {isInstalled ? 'Đã cài trên thiết bị' : 'Cài trên Android'}
-            </button>
-          </div>
-
-          {/* iOS */}
-          <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] p-4 flex flex-col justify-between gap-3">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-                <Smartphone className="w-4 h-4 text-[var(--accent-text)]" />
-                iOS (iPhone / iPad)
-              </div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Thêm vào Màn hình chính qua Safari để sử dụng mượt mà với biểu tượng riêng và đồng bộ Gmail.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                onPlayClick();
-                setShowIOSGuide((p) => !p);
-              }}
-              className="w-full py-2 rounded-lg text-xs font-medium border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)]"
-            >
-              {isIOS ? 'Hướng dẫn cài đặt iOS' : 'Xem cách cài trên iPhone'}
-            </button>
-          </div>
-
-          {/* Mac & Linux */}
-          <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] p-4 flex flex-col justify-between gap-3">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-                <Laptop className="w-4 h-4 text-[var(--accent-text)]" />
-                macOS & Linux
-              </div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Tải tệp khởi chạy độc lập cho Dock (macOS) hoặc Application Launcher (Linux).
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => handleDownloadDesktopLauncher('mac')}
-                className="flex-1 py-2 rounded-lg text-xs font-medium border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)]"
-              >
-                macOS
+                Huỷ
               </button>
               <button
                 type="button"
-                onClick={() => handleDownloadDesktopLauncher('linux')}
-                className="flex-1 py-2 rounded-lg text-xs font-medium border border-[var(--surface-border)] bg-[var(--surface-card)] text-[var(--text-primary)]"
+                onClick={() => {
+                  onPlayClick();
+                  onResetWorkspace(confirmResetMode);
+                  setConfirmResetMode(null);
+                  setZipStatus(
+                    confirmResetMode === 'blank'
+                      ? 'Đã làm sạch toàn bộ dữ liệu học tập.'
+                      : 'Đã khôi phục dữ liệu mẫu sạch ban đầu.'
+                  );
+                }}
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-white bg-[var(--accent-color)]"
               >
-                Linux
+                Xác nhận làm mới
               </button>
             </div>
-          </div>
-        </div>
-
-        {showIOSGuide && (
-          <div className="rounded-xl border border-[var(--accent-color)] bg-[var(--accent-soft)] p-4 text-xs text-[var(--text-primary)] space-y-1">
-            <p className="font-semibold">Cách cài LumenStudy lên màn hình chính iPhone / iPad:</p>
-            <p>1. Mở trang này bằng trình duyệt <strong>Safari</strong>.</p>
-            <p>2. Nhấn nút <strong>Chia sẻ (Share)</strong> ở thanh dưới cùng.</p>
-            <p>3. Chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong> → Nhấn <strong>Thêm</strong>.</p>
           </div>
         )}
       </section>

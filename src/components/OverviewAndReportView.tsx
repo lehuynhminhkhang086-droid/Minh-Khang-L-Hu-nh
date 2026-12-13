@@ -2,9 +2,6 @@ import React, { useState } from 'react';
 import {
   Bell,
   BookOpen,
-  CheckCircle2,
-  Clock,
-  FileText,
   Flame,
   Pin,
   Plus,
@@ -12,8 +9,9 @@ import {
   Trash2,
   Wand2,
 } from 'lucide-react';
-import { QuickNote, StudyReport, StudyTask, TaskPriority } from '../types/study';
-import { SmartReminder, TaskStats } from '../utils/studyLogic';
+import { QuickNote, StudyReport, TaskPriority } from '../types/study';
+import { SmartReminder, TaskStats, getTimeOfDayTip } from '../utils/studyLogic';
+import { StatsDonutChart } from './StatsDonutChart';
 
 interface OverviewAndReportViewProps {
   appName: string;
@@ -40,7 +38,7 @@ interface OverviewAndReportViewProps {
   onAddNote: (title: string, content: string, color: string) => void;
   onTogglePinNote: (id: string) => void;
   onDeleteNote: (id: string) => void;
-  onNavigateTab: (tab: 'planner' | 'pomodoro' | 'timetable' | 'rewards') => void;
+  onNavigateTab: (tab: 'planner' | 'pomodoro' | 'timetable' | 'rewards' | 'flashcards') => void;
   onPlayClick: () => void;
 }
 
@@ -182,7 +180,7 @@ export const OverviewAndReportView: React.FC<OverviewAndReportViewProps> = ({
               </div>
 
               <p className="font-ui-body text-sm text-[var(--text-secondary)] max-w-xl leading-relaxed">
-                Gửi báo bài để tóm tắt thành kế hoạch học tập, theo dõi tiến độ 50% và 100%, giữ nhịp tập trung Pomodoro dịu nhẹ mỗi ngày.
+                {getTimeOfDayTip()}
               </p>
             </div>
 
@@ -207,6 +205,16 @@ export const OverviewAndReportView: React.FC<OverviewAndReportViewProps> = ({
               >
                 Bắt đầu Pomodoro
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onPlayClick();
+                  onNavigateTab('flashcards');
+                }}
+                className="px-4 py-2.5 rounded-xl text-sm font-medium border border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--text-primary)] hover:border-[var(--accent-color)] transition-colors whitespace-nowrap shrink-0"
+              >
+                Ôn Flashcards
+              </button>
             </div>
           </div>
 
@@ -229,36 +237,37 @@ export const OverviewAndReportView: React.FC<OverviewAndReportViewProps> = ({
         </div>
       </section>
 
-      {/* 4-Column KPI Stat Strip */}
-      <section aria-label="Thống kê tiến độ học tập" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 space-y-1">
-          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-            <span>Hoàn thành 100%</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
+      {/* Circular Statistics Chart + Streak Summary */}
+      <section aria-label="Bảng thống kê sơ đồ hình tròn" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="lg:col-span-8 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                Sơ đồ thống kê bài tập
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Tỷ lệ hoàn thành 100%, đang làm 50% và chưa bắt đầu.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onPlayClick();
+                onNavigateTab('planner');
+              }}
+              className="text-xs font-medium text-[var(--accent-text)] hover:underline whitespace-nowrap shrink-0"
+            >
+              Mở kế hoạch chi tiết
+            </button>
           </div>
-          <p className="text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
-            {stats.done} <span className="text-sm font-normal text-[var(--text-secondary)]">bài</span>
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 space-y-1">
-          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-            <span>Hoàn thành 50%</span>
-            <Clock className="w-4 h-4 text-amber-700 dark:text-amber-400" />
-          </div>
-          <p className="text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
-            {stats.half} <span className="text-sm font-normal text-[var(--text-secondary)]">bài</span>
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 space-y-1">
-          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-            <span>Chưa hoàn thành</span>
-            <FileText className="w-4 h-4 text-[var(--text-secondary)]" />
-          </div>
-          <p className="text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
-            {stats.todo} <span className="text-sm font-normal text-[var(--text-secondary)]">bài</span>
-          </p>
+          <StatsDonutChart
+            stats={stats}
+            compact
+            onSelectSegment={() => {
+              onPlayClick();
+              onNavigateTab('planner');
+            }}
+          />
         </div>
 
         <button
@@ -267,15 +276,23 @@ export const OverviewAndReportView: React.FC<OverviewAndReportViewProps> = ({
             onPlayClick();
             onNavigateTab('rewards');
           }}
-          className="text-left rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 space-y-1 hover:border-[var(--accent-color)] transition-colors"
+          className="lg:col-span-4 text-left rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-6 flex flex-col justify-between gap-4 hover:border-[var(--accent-color)] transition-colors"
         >
           <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
-            <span>Chuỗi học & Điểm</span>
-            <Flame className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+            <span className="font-medium">Chuỗi học tập & Phần thưởng</span>
+            <Flame className="w-5 h-5 text-amber-600 dark:text-amber-400" />
           </div>
-          <p className="text-2xl font-semibold tabular-nums text-[var(--text-primary)]">
-            {streakCount} ngày <span className="text-sm font-normal text-[var(--text-secondary)]">· {points}đ</span>
-          </p>
+          <div className="space-y-1">
+            <p className="text-3xl font-bold tabular-nums text-[var(--text-primary)]">
+              {streakCount} ngày
+            </p>
+            <p className="text-sm text-[var(--text-secondary)] tabular-nums">
+              Điểm tích luỹ: <strong className="text-[var(--text-primary)]">{points} điểm</strong>
+            </p>
+          </div>
+          <span className="text-xs font-medium text-[var(--accent-text)]">
+            Xem thành tựu & quà thưởng
+          </span>
         </button>
       </section>
 

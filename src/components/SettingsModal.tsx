@@ -1,7 +1,9 @@
 import React from 'react';
-import { BatteryCharging, Keyboard, Moon, Palette, Save, Type, X } from 'lucide-react';
+import { BatteryCharging, Keyboard, Moon, Palette, Save, Sparkles, Type, X } from 'lucide-react';
 import {
+  ACCENT_SWATCHES,
   DarkModeSetting,
+  EffectStyle,
   NAME_FONT_OPTIONS,
   THEME_SURFACE_PRESETS,
   UI_FONT_OPTIONS,
@@ -13,6 +15,7 @@ interface SettingsModalProps {
   onClose: () => void;
   settings: UserProfileSettings;
   onUpdateSettings: (patch: Partial<UserProfileSettings>) => void;
+  onReplayIntro?: () => void;
   onPlayClick: () => void;
 }
 
@@ -21,6 +24,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onClose,
   settings,
   onUpdateSettings,
+  onReplayIntro,
   onPlayClick,
 }) => {
   if (!isOpen) return null;
@@ -169,20 +173,94 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
             <label htmlFor="custom-accent-picker" className="text-xs font-medium text-[var(--text-secondary)]">
-              Hoặc chọn màu nhấn tuỳ ý:
+              Chọn nhanh màu nhấn:
             </label>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {ACCENT_SWATCHES.map((hex) => (
+                <button
+                  key={hex}
+                  type="button"
+                  aria-label={`Chọn màu nhấn ${hex}`}
+                  onClick={() => {
+                    onPlayClick();
+                    onUpdateSettings({ themeColor: hex });
+                  }}
+                  className={`w-6 h-6 rounded-full border transition-transform hover:scale-110 ${
+                    settings.themeColor.toLowerCase() === hex.toLowerCase()
+                      ? 'ring-2 ring-offset-2 ring-[var(--accent-color)] border-transparent'
+                      : 'border-black/15'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
             <input
               id="custom-accent-picker"
               type="color"
               value={settings.themeColor}
               onChange={(e) => onUpdateSettings({ themeColor: e.target.value })}
-              className="w-9 h-9 rounded-lg border border-[var(--surface-border)] bg-transparent cursor-pointer"
+              className="w-8 h-8 rounded-lg border border-[var(--surface-border)] bg-transparent cursor-pointer"
             />
             <span className="text-xs font-mono tabular-nums text-[var(--text-secondary)]">
               {settings.themeColor}
             </span>
+          </div>
+        </section>
+
+        {/* Visual Effects & Daily Study Goal */}
+        <section className="space-y-3 border-t border-[var(--surface-border)] pt-4">
+          <h3 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-[var(--accent-text)]" />
+            Hiệu ứng không gian giao diện & Mục tiêu ngày
+          </h3>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {(
+              [
+                ['gentle-aura', 'Hào quang dịu'],
+                ['floating-petals', 'Hạt sáng bay'],
+                ['paper-grain', 'Giấy sổ tay'],
+                ['minimal', 'Tối giản thuần'],
+              ] as [EffectStyle, string][]
+            ).map(([eff, label]) => (
+              <button
+                key={eff}
+                type="button"
+                onClick={() => {
+                  onPlayClick();
+                  onUpdateSettings({ effectStyle: eff });
+                }}
+                className={`px-3 py-2 rounded-xl border text-xs font-medium transition-colors ${
+                  (settings.effectStyle || 'gentle-aura') === eff
+                    ? 'border-[var(--accent-color)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                    : 'border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3.5 py-2.5">
+            <label htmlFor="daily-goal-input" className="text-xs font-medium text-[var(--text-primary)]">
+              Mục tiêu tập trung mỗi ngày (phút)
+            </label>
+            <input
+              id="daily-goal-input"
+              type="number"
+              min={15}
+              max={600}
+              step={15}
+              value={settings.dailyGoalMinutes ?? 120}
+              onChange={(e) =>
+                onUpdateSettings({
+                  dailyGoalMinutes: Math.max(15, Math.min(600, Number(e.target.value) || 120)),
+                })
+              }
+              className="w-24 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] px-2.5 py-1 text-sm tabular-nums text-[var(--text-primary)] text-right"
+            />
           </div>
         </section>
 
@@ -270,7 +348,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         </section>
 
-        <div className="flex justify-end pt-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          {onReplayIntro ? (
+            <button
+              type="button"
+              onClick={() => {
+                onPlayClick();
+                onReplayIntro();
+              }}
+              className="px-4 py-2 rounded-xl text-xs font-medium border border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--text-primary)] hover:border-[var(--accent-color)]"
+            >
+              Xem lại Video Intro
+            </button>
+          ) : (
+            <span />
+          )}
+
           <button
             type="button"
             onClick={() => {

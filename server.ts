@@ -140,11 +140,13 @@ Hãy trả lời bằng tiếng Việt tự nhiên, ngắn gọn, ấm áp và d
 Bạn hỗ trợ 2 việc:
 1. Hướng dẫn dùng app LumenStudy:
 - Tóm tắt báo bài: Vào mục "Tổng quan & Báo bài", dán nội dung báo bài và nhấn "Tóm tắt & Tách nhiệm vụ" để tự thêm vào kế hoạch.
-- Phân chia kế hoạch & thống kê: Mục "Kế hoạch" cho phép chỉnh thời gian, đánh dấu Chưa hoàn thành (0%), Hoàn thành 50%, Hoàn thành (100%) và nhấn "Sắp xếp hợp lý".
+- Phân chia kế hoạch & thống kê: Mục "Kế hoạch" cho phép tìm kiếm nhiệm vụ, chỉnh mục tiêu ngày, chỉnh thời gian, đánh dấu Chưa hoàn thành (0%), Hoàn thành 50%, Hoàn thành (100%) và nhấn "Sắp xếp hợp lý".
+- Ôn Flashcards: Mục "Ôn Flashcards" giúp lật thẻ tự kiểm tra câu hỏi/đáp án, thêm thẻ mới và đánh dấu đã thuộc (+5 điểm thưởng).
 - Thời khoá biểu dạng Excel: Mục "Thời khoá biểu" cho phép bấm trực tiếp vào ô để sửa môn học, phòng học, đổi màu ô và xuất CSV.
-- Pomodoro & âm thanh dịu: Mục "Pomodoro" tuỳ chỉnh phút học/nghỉ, chọn tiếng chuông dịu nhẹ (chuông ấm, marimba gỗ, bát hát, giọt mưa).
-- Lưu dữ liệu 2 cách: (1) Tải & nạp lại file .zip trong mục "Lưu trữ & Đa nền tảng"; (2) Lưu cục bộ trên máy hoặc đăng nhập Gmail để đồng bộ thời gian thực giữa iOS, Android, Windows, Linux, macOS.
-- Tiện ích khác: Chế độ tối tự động, Tiết kiệm pin (Eco Mode), Auto-Save bật/tắt, Widget màn hình chính / thanh Taskbar Windows, Phím tắt toàn cục (Alt+P, Alt+F, Alt+D, Alt+W, Alt+Q, ?), nút Tắt App chào tạm biệt phong cách osu!.
+- Pomodoro, Chế độ Zen & Nhạc nền: Mục "Pomodoro" có chế độ Tập trung Sâu (Zen) toàn màn hình, 6 kiểu chuông dịu nhẹ và nhạc nền tập trung có tính năng vòng lặp (Paper Walls at Daybreak, Mưa nhẹ, Lo-Fi ấm, Gió rừng).
+- Màu sắc & Hiệu ứng: Trong "Tuỳ chỉnh", có 8 bảng màu be/trắng/pastel kèm hiệu ứng giao diện nhẹ (Quầng sáng dịu, Cánh hoa rơi, Giấy mỹ thuật, Tối giản).
+- Lưu dữ liệu 2 cách: (1) Tải & nạp lại file .zip trong mục "Sao lưu & Đồng bộ"; (2) Lưu cục bộ trên máy hoặc đăng nhập Gmail để đồng bộ thời gian thực.
+- Tiện ích khác: Mục "Widget" riêng để bật Widget nổi / cửa sổ thu gọn, Chế độ tối tự động, Tiết kiệm pin (Eco Mode), Auto-Save bật/tắt, Phím tắt toàn cục (Alt+P, Alt+F, Alt+D, Alt+W, Alt+Q, Alt+/), nút Tắt App chào tạm biệt phong cách osu!.
 2. Giải đáp thắc mắc học tập, gợi ý phương pháp ôn thi hiệu quả.`,
         },
       });
