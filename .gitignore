@@ -12,3 +12,9 @@ electron/icon.png
 releases/*.exe
 releases/*.blockmap
 releases/*.yml
+electron/node_modules/
+electron/dist/
+electron/icon.png
+releases/*.exe
+releases/*.blockmap
+releases/*.yml
