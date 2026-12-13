@@ -1,0 +1,36 @@
+appId: com.lumenstudy.app
+productName: LumenStudy
+copyright: Copyright © 2026 LumenStudy
+
+directories:
+  output: ../releases
+  buildResources: .
+
+files:
+  - main.cjs
+  - preload.cjs
+  - icon.png
+  - dist/**/*
+  - "!node_modules/**/*"
+
+asar: true
+
+win:
+  icon: icon.png
+  artifactName: LumenStudy-Setup-${version}.${ext}
+  target:
+    - target: nsis
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: LumenStudy
+  installerIcon: icon.png
+  uninstallerIcon: icon.png
+  runAfterFinish: true

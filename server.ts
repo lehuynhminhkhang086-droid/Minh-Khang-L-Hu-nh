@@ -25,12 +25,175 @@ function getAiClient(): GoogleGenAI | null {
   });
 }
 
+const SERVER_APP_VERSION = '1.4.0';
+
+function compareSemverServer(a: string, b: string): number {
+  const clean = (v: string) =>
+    v
+      .replace(/^v/i, '')
+      .split('-')[0]
+      .split('.')
+      .map((n) => parseInt(n, 10) || 0);
+  const pa = clean(a);
+  const pb = clean(b);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+function getReleasesDir(): string {
+  return path.resolve(__dirname, 'releases');
+}
+
+function inspectReleaseArtifacts() {
+  const releasesDir = getReleasesDir();
+  let manifest: {
+    version?: string;
+    notes?: string;
+    exeFile?: string;
+    exeUrl?: string;
+    publishedAt?: string;
+  } = {};
+
+  try {
+    const manifestPath = path.join(releasesDir, 'latest.json');
+    if (fs.existsSync(manifestPath)) {
+      manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+    }
+  } catch {
+    // Ignore malformed optional manifest
+  }
+
+  let exeFileName: string | null = null;
+  let exeFilePath: string | null = null;
+  let exeSizeBytes = 0;
+  let publishedAt = manifest.publishedAt || new Date().toISOString().slice(0, 10);
+
+  try {
+    if (fs.existsSync(releasesDir)) {
+      const entries = fs.readdirSync(releasesDir).filter((f) => f.toLowerCase().endsWith('.exe'));
+      const preferred =
+        manifest.exeFile && entries.includes(manifest.exeFile)
+          ? manifest.exeFile
+          : entries.sort().reverse()[0];
+      if (preferred) {
+        const candidatePath = path.join(releasesDir, preferred);
+        const stat = fs.statSync(candidatePath);
+        if (stat.isFile()) {
+          exeFileName = preferred;
+          exeFilePath = candidatePath;
+          exeSizeBytes = stat.size;
+          publishedAt = stat.mtime.toISOString().slice(0, 10);
+        }
+      }
+    }
+  } catch {
+    // Ignore fs read issues
+  }
+
+  const rawExternalExeUrl =
+    (typeof process.env.APP_EXE_DOWNLOAD_URL === 'string' && process.env.APP_EXE_DOWNLOAD_URL.trim()) ||
+    (typeof manifest.exeUrl === 'string' && manifest.exeUrl.trim()) ||
+    '';
+  const externalExeUrl = /^https?:\/\/.+/i.test(rawExternalExeUrl) ? rawExternalExeUrl : '';
+
+  // Extract semver from exe filename if present (e.g. LumenStudy-Setup-1.5.0.exe)
+  let versionFromExeName = '';
+  if (exeFileName) {
+    const m = exeFileName.match(/(\d+\.\d+\.\d+)/);
+    if (m) versionFromExeName = m[1];
+  }
+
+  const rawEnvVersion =
+    typeof process.env.APP_LATEST_VERSION === 'string' ? process.env.APP_LATEST_VERSION.trim().replace(/^v/i, '') : '';
+  const validEnvVersion = /^\d+\.\d+\.\d+$/.test(rawEnvVersion) ? rawEnvVersion : '';
+  const rawManifestVersion =
+    typeof manifest.version === 'string' ? manifest.version.trim().replace(/^v/i, '') : '';
+  const validManifestVersion = /^\d+\.\d+\.\d+$/.test(rawManifestVersion) ? rawManifestVersion : '';
+
+  const candidateVersion = validEnvVersion || validManifestVersion || versionFromExeName || SERVER_APP_VERSION;
+  const latestVersion =
+    compareSemverServer(candidateVersion, SERVER_APP_VERSION) >= 0
+      ? candidateVersion
+      : SERVER_APP_VERSION;
+
+  const rawEnvNotes =
+    typeof process.env.APP_UPDATE_NOTES === 'string' ? process.env.APP_UPDATE_NOTES.trim() : '';
+  const rawManifestNotes =
+    typeof manifest.notes === 'string' ? manifest.notes.trim() : '';
+
+  const releaseNotes =
+    (rawEnvNotes.length >= 6 ? rawEnvNotes : '') ||
+    (rawManifestNotes.length >= 6 ? rawManifestNotes : '') ||
+    'Tối ưu hiệu năng, đồng bộ bản cài .exe qua Docker và bảo toàn 100% dữ liệu học tập hiện có.';
+
+  const exeAvailable = Boolean(exeFilePath || externalExeUrl);
+  const downloadUrl = exeFilePath
+    ? '/api/updates/download-exe'
+    : externalExeUrl || null;
+
+  return {
+    currentServerVersion: SERVER_APP_VERSION,
+    latestVersion,
+    exeAvailable,
+    exeFileName: exeFileName || (externalExeUrl ? path.basename(externalExeUrl) : null),
+    exeFilePath,
+    exeSizeBytes,
+    externalExeUrl,
+    downloadUrl,
+    releaseNotes,
+    publishedAt,
+  };
+}
+
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'lumenstudy' });
+    res.json({ ok: true, service: 'lumenstudy', version: SERVER_APP_VERSION });
+  });
+
+  app.get('/api/updates/check', (req, res) => {
+    const clientVersion =
+      typeof req.query.current === 'string' && req.query.current.trim()
+        ? req.query.current.trim()
+        : SERVER_APP_VERSION;
+    const info = inspectReleaseArtifacts();
+    const hasNewerVersion = compareSemverServer(info.latestVersion, clientVersion) > 0;
+    const hasUpdate = hasNewerVersion || (info.exeAvailable && compareSemverServer(info.latestVersion, clientVersion) >= 0 && clientVersion !== info.latestVersion);
+
+    res.json({
+      currentClientVersion: clientVersion,
+      currentServerVersion: info.currentServerVersion,
+      latestVersion: info.latestVersion,
+      hasUpdate: hasNewerVersion || hasUpdate,
+      exeAvailable: info.exeAvailable,
+      exeFileName: info.exeFileName,
+      exeSizeBytes: info.exeSizeBytes,
+      downloadUrl: info.downloadUrl,
+      releaseNotes: info.releaseNotes,
+      publishedAt: info.publishedAt,
+    });
+  });
+
+  app.get('/api/updates/download-exe', (_req, res) => {
+    const info = inspectReleaseArtifacts();
+    if (info.exeFilePath && info.exeFileName && fs.existsSync(info.exeFilePath)) {
+      return res.download(info.exeFilePath, info.exeFileName);
+    }
+    if (info.externalExeUrl) {
+      return res.redirect(302, info.externalExeUrl);
+    }
+    return res.status(404).json({
+      error:
+        'Chưa tìm thấy tệp .exe trong thư mục ./releases của Docker. Hãy đặt file .exe vào ./releases hoặc cấu hình APP_EXE_DOWNLOAD_URL.',
+    });
   });
 
   app.post('/api/ai/summarize', async (req, res) => {

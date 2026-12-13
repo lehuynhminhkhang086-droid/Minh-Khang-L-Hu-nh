@@ -213,3 +213,54 @@ test('getTimeOfDayTip and validateBackupPayload preserve flashcards', async () =
   const restored = validateBackupPayload(JSON.parse(JSON.stringify(seed)));
   assert.equal(restored.flashcards?.length, seed.flashcards?.length);
 });
+
+test('compareSemver and migrateWorkspaceForUpdate preserve user data across app updates', async () => {
+  const { compareSemver, migrateWorkspaceForUpdate } = await import('./studyLogic');
+  assert.equal(compareSemver('1.5.0', '1.4.0'), 1);
+  assert.equal(compareSemver('1.4.0', '1.4.0'), 0);
+  assert.equal(compareSemver('1.3.9', '1.4.0'), -1);
+
+  const legacyData = {
+    version: 1,
+    settings: {
+      profileName: 'Lan Anh',
+      greetingText: 'Chào buổi sáng,',
+      nameFont: 'Lora',
+      uiFont: 'Be Vietnam Pro',
+      themeColor: '#A44A54',
+      themeSurface: 'blush-clay',
+      darkMode: 'light' as const,
+      autoSave: true,
+      ecoMode: false,
+      soundEnabled: true,
+      soundVolume: 0.6,
+      bellStyle: 'celesta' as const,
+      storageMode: 'local' as const,
+      pomodoroConfig: { focusMinutes: 45, shortBreakMinutes: 10, longBreakMinutes: 20 },
+    },
+    progress: {
+      streakCount: 12,
+      longestStreak: 12,
+      lastStudyDate: '2026-12-12',
+      totalStudyMinutes: 540,
+      pomodoroCount: 15,
+      points: 320,
+      unlockedAchievements: ['first-step', 'streak-7'],
+    },
+    tasks: [],
+    notes: [],
+    timetable: [],
+    reports: [],
+  };
+
+  const migrated = migrateWorkspaceForUpdate(legacyData);
+  assert.equal(migrated.settings.profileName, 'Lan Anh');
+  assert.equal(migrated.settings.themeColor, '#A44A54');
+  assert.equal(migrated.settings.pomodoroConfig.focusMinutes, 45);
+  assert.equal(migrated.settings.ambientLoop, true);
+  assert.equal(migrated.progress.streakCount, 12);
+  assert.equal(migrated.progress.points, 320);
+  assert.equal(migrated.tasks.length, 0); // Keeps user's actual empty task list, does not overwrite
+  assert.ok(Array.isArray(migrated.flashcards));
+});
+

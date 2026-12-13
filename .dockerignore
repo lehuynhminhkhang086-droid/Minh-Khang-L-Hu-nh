@@ -1,0 +1,13 @@
+node_modules
+electron/node_modules
+electron/dist
+electron/icon.png
+dist
+dev-dist
+.git
+.playwright-cli
+.aistudio
+releases/*.exe
+releases/*.blockmap
+releases/*.yml
+*.log

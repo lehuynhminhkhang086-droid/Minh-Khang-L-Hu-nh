@@ -392,3 +392,64 @@ export function getTimeOfDayTip(hour: number = new Date().getHours()): string {
   }
   return 'Buổi tối yên tĩnh — bật âm thanh mưa nhẹ và học một phiên Pomodoro 25 phút thật êm.';
 }
+
+export const APP_VERSION = '1.4.0';
+
+export function compareSemver(a: string, b: string): number {
+  const clean = (v: string) =>
+    v
+      .replace(/^v/i, '')
+      .split('-')[0]
+      .split('.')
+      .map((n) => parseInt(n, 10) || 0);
+  const pa = clean(a);
+  const pb = clean(b);
+  const len = Math.max(pa.length, pb.length, 3);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
+export function migrateWorkspaceForUpdate(
+  raw: Partial<StudyWorkspaceData> | null | undefined
+): StudyWorkspaceData {
+  const defaults = createDefaultWorkspaceData();
+  if (!raw || typeof raw !== 'object') {
+    return defaults;
+  }
+
+  return {
+    version: 1,
+    settings: {
+      ...defaults.settings,
+      ...(raw.settings || {}),
+      pomodoroConfig: {
+        ...defaults.settings.pomodoroConfig,
+        ...(raw.settings?.pomodoroConfig || {}),
+      },
+      widgetConfig: {
+        showTimer: raw.settings?.widgetConfig?.showTimer ?? true,
+        showNextTask: raw.settings?.widgetConfig?.showNextTask ?? true,
+        showPinnedNote: raw.settings?.widgetConfig?.showPinnedNote ?? true,
+        compactMode: raw.settings?.widgetConfig?.compactMode ?? false,
+      },
+    },
+    progress: {
+      ...defaults.progress,
+      ...(raw.progress || {}),
+      unlockedAchievements: Array.isArray(raw.progress?.unlockedAchievements)
+        ? raw.progress.unlockedAchievements
+        : defaults.progress.unlockedAchievements,
+    },
+    tasks: Array.isArray(raw.tasks) ? raw.tasks : defaults.tasks,
+    notes: Array.isArray(raw.notes) ? raw.notes : defaults.notes,
+    timetable: Array.isArray(raw.timetable) ? raw.timetable : defaults.timetable,
+    reports: Array.isArray(raw.reports) ? raw.reports : defaults.reports,
+    flashcards: Array.isArray(raw.flashcards) ? raw.flashcards : defaults.flashcards,
+  };
+}
+

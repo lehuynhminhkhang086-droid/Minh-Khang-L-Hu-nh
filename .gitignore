@@ -6,3 +6,9 @@ coverage/
 *.log
 .env*
 !.env.example
+electron/node_modules/
+electron/dist/
+electron/icon.png
+releases/*.exe
+releases/*.blockmap
+releases/*.yml

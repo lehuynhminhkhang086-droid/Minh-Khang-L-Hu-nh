@@ -1,0 +1,16 @@
+FROM electronuserland/builder:wine
+
+WORKDIR /app
+
+COPY package*.json ./
+RUN npm ci
+
+COPY electron/package*.json ./electron/
+RUN npm --prefix electron install
+
+COPY . .
+
+ENV NODE_ENV=production
+RUN npm run build
+
+CMD ["node", "scripts/build-exe.mjs", "--skip-vite", "--skip-install"]

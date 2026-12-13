@@ -1,0 +1,32 @@
+services:
+  lumenstudy:
+    build: .
+    container_name: lumenstudy-app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    volumes:
+      # Đặt hoặc build file .exe cài đặt vào thư mục ./releases
+      - ./releases:/app/releases
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      # Tuỳ chọn: khai báo phiên bản mới để kích hoạt thông báo cập nhật trong app
+      - APP_LATEST_VERSION=${APP_LATEST_VERSION:-1.4.0}
+      - APP_UPDATE_NOTES=${APP_UPDATE_NOTES:-}
+      # Tuỳ chọn: link tải .exe ngoài nếu không đặt trực tiếp trong ./releases
+      - APP_EXE_DOWNLOAD_URL=${APP_EXE_DOWNLOAD_URL:-}
+
+  exe-builder:
+    profiles:
+      - build-exe
+    build:
+      context: .
+      dockerfile: Dockerfile.exe
+    container_name: lumenstudy-exe-builder
+    volumes:
+      - ./releases:/app/releases
+    environment:
+      - APP_LATEST_VERSION=${APP_LATEST_VERSION:-1.4.0}
+      - APP_UPDATE_NOTES=${APP_UPDATE_NOTES:-}

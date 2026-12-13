@@ -8,6 +8,7 @@ import {
   CalendarDays,
   CheckSquare,
   Cloud,
+  Download,
   Layers,
   LayoutDashboard,
   Maximize2,
@@ -18,6 +19,7 @@ import {
   PanelBottomOpen,
   Power,
   Save,
+  Sparkles,
   Sun,
   Timer,
   VolumeX,
@@ -43,10 +45,13 @@ import {
   createEmptyCell,
 } from './types/study';
 import {
+  APP_VERSION,
   arrangeTasksIntelligently,
+  compareSemver,
   computeStreakAndAchievements,
   computeTaskStats,
   generateSmartReminders,
+  migrateWorkspaceForUpdate,
   shouldUseDarkAppearance,
 } from './utils/studyLogic';
 import {
@@ -88,6 +93,7 @@ import { FloatingWidget } from './components/FloatingWidget';
 import { ChatbotDrawer } from './components/ChatbotDrawer';
 import { FarewellOverlay } from './components/FarewellOverlay';
 import { IntroSplash } from './components/IntroSplash';
+import { UpdateCheckInfo, UpdateModal } from './components/UpdateModal';
 
 type NavTab =
   | 'overview'
@@ -100,23 +106,14 @@ type NavTab =
   | 'platform';
 
 const STORAGE_KEY = 'lumenstudy_workspace_v1';
+const VERSION_STORAGE_KEY = 'lumenstudy_installed_version';
 
 function loadInitialWorkspace(): StudyWorkspaceData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return createDefaultWorkspaceData();
     const parsed = JSON.parse(raw) as Partial<StudyWorkspaceData>;
-    const defaults = createDefaultWorkspaceData();
-    return {
-      version: 1,
-      settings: { ...defaults.settings, ...(parsed.settings || {}) },
-      progress: { ...defaults.progress, ...(parsed.progress || {}) },
-      tasks: Array.isArray(parsed.tasks) ? parsed.tasks : defaults.tasks,
-      notes: Array.isArray(parsed.notes) ? parsed.notes : defaults.notes,
-      timetable: Array.isArray(parsed.timetable) ? parsed.timetable : defaults.timetable,
-      reports: Array.isArray(parsed.reports) ? parsed.reports : defaults.reports,
-      flashcards: Array.isArray(parsed.flashcards) ? parsed.flashcards : defaults.flashcards,
-    };
+    return migrateWorkspaceForUpdate(parsed);
   } catch {
     return createDefaultWorkspaceData();
   }
@@ -131,6 +128,17 @@ export default function App() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [installedVersion, setInstalledVersion] = useState<string>(() => {
+    try {
+      return localStorage.getItem(VERSION_STORAGE_KEY) || APP_VERSION;
+    } catch {
+      return APP_VERSION;
+    }
+  });
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckInfo | null>(null);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [isUpdateModalOpen, setIsUpdateModalOpen] = useState(false);
+  const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null);
 
   // Firebase Auth & Sync State
   const [user, setUser] = useState<User | null>(null);
@@ -160,8 +168,109 @@ export default function App() {
     setToastMessage(msg);
     window.setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 4000);
+    }, 4500);
   }, []);
+
+  const checkForUpdates = useCallback(
+    async (manual = false) => {
+      try {
+        setIsCheckingUpdate(true);
+        const res = await fetch(`/api/updates/check?current=${encodeURIComponent(installedVersion)}`);
+        if (!res.ok) return;
+        const data = (await res.json()) as UpdateCheckInfo;
+        setUpdateInfo(data);
+        if (manual) {
+          if (data.hasUpdate) {
+            setDismissedUpdateVersion(null);
+            setIsUpdateModalOpen(true);
+          } else {
+            showToast(`Bạn đang dùng phiên bản mới nhất (v${installedVersion}).`);
+          }
+        }
+      } catch {
+        if (manual) {
+          showToast('Không thể kiểm tra cập nhật lúc này. Hãy thử lại sau.');
+        }
+      } finally {
+        setIsCheckingUpdate(false);
+      }
+    },
+    [installedVersion, showToast]
+  );
+
+  // Preserve user data on version upgrade & check Docker/server updates
+  useEffect(() => {
+    try {
+      const prevVersion = localStorage.getItem(VERSION_STORAGE_KEY);
+      if (prevVersion && compareSemver(APP_VERSION, prevVersion) > 0) {
+        const migrated = migrateWorkspaceForUpdate(workspace);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+        localStorage.setItem(VERSION_STORAGE_KEY, APP_VERSION);
+        setInstalledVersion(APP_VERSION);
+        setWorkspace(migrated);
+        showToast(`Đã cập nhật lên v${APP_VERSION} — toàn bộ dữ liệu học tập đã được giữ nguyên!`);
+      } else if (!prevVersion) {
+        localStorage.setItem(VERSION_STORAGE_KEY, APP_VERSION);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    if (!isStandaloneWidget) {
+      checkForUpdates(false);
+    }
+  }, []);
+
+  const handlePreserveAndApplyUpdate = useCallback(
+    async (targetVersion: string) => {
+      const migrated = migrateWorkspaceForUpdate(workspace);
+      setWorkspace(migrated);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+        localStorage.setItem(VERSION_STORAGE_KEY, targetVersion);
+        setHasUnsavedChanges(false);
+      } catch {
+        // Ignore storage quota errors
+      }
+      if (user && migrated.settings.storageMode === 'cloud') {
+        try {
+          await pushFullWorkspaceToCloud(user, migrated);
+        } catch {
+          // Ignore sync errors so local update still completes
+        }
+      }
+      setInstalledVersion(targetVersion);
+      setUpdateInfo((prev) => (prev ? { ...prev, hasUpdate: false, currentClientVersion: targetVersion } : prev));
+      triggerCelebration(`Đã cập nhật lên v${targetVersion} và bảo toàn toàn bộ dữ liệu của bạn!`);
+    },
+    [workspace, user, showToast]
+  );
+
+  const handleDownloadExeSafe = useCallback(
+    async (downloadUrl: string, fileName?: string | null) => {
+      const migrated = migrateWorkspaceForUpdate(workspace);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+      } catch {
+        // Ignore storage errors
+      }
+      if (user && migrated.settings.storageMode === 'cloud') {
+        try {
+          await pushFullWorkspaceToCloud(user, migrated);
+        } catch {
+          // Non-fatal
+        }
+      }
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      if (fileName) link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast('Đã lưu an toàn dữ liệu và bắt đầu tải tệp cài đặt .exe.');
+    },
+    [workspace, user, showToast]
+  );
 
   const triggerPlayClick = useCallback(() => {
     playSoftClick(workspace.settings.soundVolume, workspace.settings.soundEnabled);
@@ -954,6 +1063,20 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {updateInfo?.hasUpdate && (
+              <button
+                type="button"
+                onClick={() => {
+                  triggerPlayClick();
+                  setIsUpdateModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-[var(--accent-color)] bg-[var(--accent-soft)] text-xs font-semibold text-[var(--text-primary)] whitespace-nowrap shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                <span>v{updateInfo.latestVersion}</span>
+              </button>
+            )}
+
             <button
               type="button"
               aria-label={
@@ -1041,6 +1164,51 @@ export default function App() {
             </button>
           </div>
         </header>
+
+        {/* Update Available Notification Banner */}
+        {updateInfo?.hasUpdate && dismissedUpdateVersion !== updateInfo.latestVersion && (
+          <div
+            role="region"
+            aria-label="Thông báo có bản cập nhật mới"
+            className="mx-4 sm:mx-6 lg:mx-8 mt-4 rounded-xl border border-[var(--accent-color)] bg-[var(--accent-soft)] px-4 py-3 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Sparkles className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
+              <p className="text-xs text-[var(--text-primary)]">
+                <strong>Có bản cập nhật mới v{updateInfo.latestVersion}!</strong> Dữ liệu bài tập, thời khoá biểu & chuỗi ngày của bạn sẽ được giữ nguyên hoàn toàn.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {updateInfo.exeAvailable && updateInfo.downloadUrl && (
+                <button
+                  type="button"
+                  onClick={() => handleDownloadExeSafe(updateInfo.downloadUrl!, updateInfo.exeFileName)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[var(--accent-color)]"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Tải .exe
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  triggerPlayClick();
+                  setIsUpdateModalOpen(true);
+                }}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-[var(--accent-color)] bg-[var(--surface-card)] text-[var(--text-primary)]"
+              >
+                Cập nhật & Giữ dữ liệu
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedUpdateVersion(updateInfo.latestVersion)}
+                className="px-2 py-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                Để sau
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Non-blocking Toast */}
         {toastMessage && (
@@ -1228,6 +1396,12 @@ export default function App() {
               user={user}
               isSyncing={isSyncing}
               lastSyncedAt={lastSyncedAt}
+              currentVersion={installedVersion}
+              updateInfo={updateInfo}
+              isCheckingUpdate={isCheckingUpdate}
+              onCheckForUpdate={() => checkForUpdates(true)}
+              onOpenUpdateModal={() => setIsUpdateModalOpen(true)}
+              onDownloadExeSafe={handleDownloadExeSafe}
               onSignInGoogle={async () => {
                 try {
                   await signInWithGoogle();
@@ -1311,6 +1485,18 @@ export default function App() {
           setIsSettingsOpen(false);
           setShowIntro(true);
         }}
+        onPlayClick={triggerPlayClick}
+      />
+
+      <UpdateModal
+        isOpen={isUpdateModalOpen}
+        onClose={() => setIsUpdateModalOpen(false)}
+        currentVersion={installedVersion}
+        updateInfo={updateInfo}
+        workspace={workspace}
+        isCloudSynced={Boolean(user && workspace.settings.storageMode === 'cloud')}
+        onPreserveAndApplyUpdate={handlePreserveAndApplyUpdate}
+        onDownloadExeSafe={handleDownloadExeSafe}
         onPlayClick={triggerPlayClick}
       />
 
