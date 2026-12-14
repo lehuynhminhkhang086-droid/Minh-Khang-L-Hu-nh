@@ -80,17 +80,89 @@ function findBrowserOnWindows() {
   return candidates.find((p) => p && fs.existsSync(p)) || null;
 }
 
-function ensureWindowsIcon(targetDir) {
+function ensureWindowsIcoAndLauncher({ localInstallDir, appUrl, browserExe, dryRun }) {
   const iconPng = path.join(ROOT_DIR, 'public', 'assets', 'aistudio', 'image_6a2b3fd0.png');
   const fallbackPng = path.join(ROOT_DIR, 'public', 'pwa-512x512.png');
-  const src = fs.existsSync(iconPng) ? iconPng : fallbackPng;
-  if (!fs.existsSync(src)) return '';
+  const srcPng = fs.existsSync(iconPng) ? iconPng : fallbackPng;
+  const icoPath = path.join(localInstallDir, 'lumenstudy.ico');
+  const vbsPath = path.join(localInstallDir, 'Launch-LumenStudy.vbs');
 
-  // Copy PNG beside launcher script for reference; .exe uses embedded icon automatically
-  const outPng = path.join(targetDir, 'lumenstudy-icon.png');
-  fs.mkdirSync(targetDir, { recursive: true });
-  fs.copyFileSync(src, outPng);
-  return outPng;
+  if (dryRun) {
+    return { icoPath, vbsPath };
+  }
+
+  fs.mkdirSync(localInstallDir, { recursive: true });
+
+  if (fs.existsSync(srcPng)) {
+    const icoPs = `
+Add-Type -AssemblyName System.Drawing
+$src = [System.Drawing.Bitmap]::FromFile($env:LUMEN_SRC_PNG)
+$bmp = New-Object System.Drawing.Bitmap(256, 256)
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+$g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+$g.DrawImage($src, 0, 0, 256, 256)
+$g.Dispose()
+$src.Dispose()
+$ms = New-Object System.IO.MemoryStream
+$bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Dispose()
+$bytes = $ms.ToArray()
+$ms.Dispose()
+$fs = [System.IO.File]::Create($env:LUMEN_OUT_ICO)
+$bw = New-Object System.IO.BinaryWriter($fs)
+$bw.Write([uint16]0); $bw.Write([uint16]1); $bw.Write([uint16]1)
+$bw.Write([byte]0); $bw.Write([byte]0); $bw.Write([byte]0); $bw.Write([byte]0)
+$bw.Write([uint16]1); $bw.Write([uint16]32)
+$bw.Write([uint32]$bytes.Length); $bw.Write([uint32]22)
+$bw.Write($bytes)
+$bw.Close(); $fs.Close()
+`;
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', icoPs], {
+      stdio: 'inherit',
+      env: { ...process.env, LUMEN_SRC_PNG: srcPng, LUMEN_OUT_ICO: icoPath },
+    });
+  }
+
+  const safeRoot = ROOT_DIR.replace(/"/g, '""');
+  const safeUrl = appUrl.replace(/"/g, '""');
+  const safeBrowser = (browserExe || '').replace(/"/g, '""');
+
+  const vbsBody = [
+    'Option Explicit',
+    'Dim shell, fso, http, i, browserCmd',
+    'Set shell = CreateObject("WScript.Shell")',
+    'Set fso = CreateObject("Scripting.FileSystemObject")',
+    'Function IsServerUp()',
+    '    On Error Resume Next',
+    '    Set http = CreateObject("WinHttp.WinHttpRequest.5.1")',
+    '    http.SetTimeouts 400, 400, 400, 400',
+    `    http.Open "GET", "${safeUrl}/api/health", False`,
+    '    http.Send',
+    '    If Err.Number = 0 And http.Status = 200 Then IsServerUp = True Else IsServerUp = False',
+    '    Err.Clear',
+    'End Function',
+    'If Not IsServerUp() Then',
+    `    If fso.FileExists("${safeRoot}\\node_modules\\.bin\\tsx.cmd") Then`,
+    `        shell.Run "cmd.exe /c cd /d " & Chr(34) & "${safeRoot}" & Chr(34) & " && " & Chr(34) & "${safeRoot}\\node_modules\\.bin\\tsx.cmd" & Chr(34) & " server.ts", 0, False`,
+    '    Else',
+    `        shell.Run "cmd.exe /c cd /d " & Chr(34) & "${safeRoot}" & Chr(34) & " && npx tsx server.ts", 0, False`,
+    '    End If',
+    '    For i = 1 To 45',
+    '        WScript.Sleep 350',
+    '        If IsServerUp() Then Exit For',
+    '    Next',
+    'End If',
+    `browserCmd = "${safeBrowser}"`,
+    'If browserCmd <> "" And fso.FileExists(browserCmd) Then',
+    `    shell.Run Chr(34) & browserCmd & Chr(34) & " --app=${safeUrl}", 1, False`,
+    'Else',
+    `    shell.Run "${safeUrl}", 1, False`,
+    'End If',
+  ].join('\r\n');
+
+  fs.writeFileSync(vbsPath, vbsBody, 'ascii');
+  return { icoPath, vbsPath };
 }
 
 function createWindowsShortcut({ shortcutPath, targetPath, args, workingDir, iconLocation, description }) {
@@ -138,6 +210,10 @@ function main() {
       'Start Menu',
       'Programs'
     );
+    const localInstallDir = path.join(
+      process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'),
+      'LumenStudy'
+    );
 
     let targetPath = '';
     let args = '';
@@ -152,22 +228,24 @@ function main() {
       targetPath = exeTarget.target;
       args = exeTarget.args;
       workingDir = path.join(ROOT_DIR, 'electron');
+      const { icoPath } = ensureWindowsIcoAndLauncher({ localInstallDir, appUrl, browserExe: null, dryRun });
+      iconLocation = fs.existsSync(icoPath) ? `${icoPath},0` : '';
     } else {
-      // Create a reliable app-mode launcher batch script that opens Edge/Chrome in standalone app window
-      const scriptsOutDir = path.join(ROOT_DIR, 'scripts');
-      ensureWindowsIcon(scriptsOutDir);
       const browserExe = findBrowserOnWindows();
-      const launcherCmdPath = path.join(scriptsOutDir, 'launch-lumenstudy.cmd');
-      const launcherBody = browserExe
-        ? `@echo off\r\ncd /d "${ROOT_DIR}"\r\nstart "" "${browserExe}" --app=${appUrl}\r\n`
-        : `@echo off\r\ncd /d "${ROOT_DIR}"\r\nstart "" "${appUrl}"\r\n`;
-
-      if (!dryRun) {
-        fs.writeFileSync(launcherCmdPath, launcherBody, 'utf-8');
-      }
-      targetPath = browserExe || launcherCmdPath;
-      args = browserExe ? `--app=${appUrl}` : '';
-      iconLocation = browserExe ? `${browserExe},0` : '';
+      const { icoPath, vbsPath } = ensureWindowsIcoAndLauncher({
+        localInstallDir,
+        appUrl,
+        browserExe,
+        dryRun,
+      });
+      targetPath = path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'wscript.exe');
+      args = `"${vbsPath}"`;
+      workingDir = localInstallDir;
+      iconLocation = fs.existsSync(icoPath)
+        ? `${icoPath},0`
+        : browserExe
+        ? `${browserExe},0`
+        : '';
     }
 
     const targets = [

@@ -11,6 +11,7 @@
     "setup:app": "node scripts/setup-app.mjs",
     "setup:all": "node scripts/setup-app.mjs --exe --shortcut",
     "shortcut": "node scripts/create-shortcut.mjs",
+    "win:install": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/win-install.ps1",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"

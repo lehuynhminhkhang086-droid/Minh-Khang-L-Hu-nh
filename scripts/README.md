@@ -1,27 +1,25 @@
-# Bộ Script Node.js & Terminal cho LumenStudy
+# Bộ Cài Đặt & Script Tự Động cho LumenStudy
 
-## 1. File thiết lập & build app (`scripts/setup-app.mjs`)
-Cài đặt gói phụ thuộc, tạo `.env`, và build ứng dụng:
-```bash
-npm run setup:app
-```
-Thiết lập kèm đóng gói file `.exe` và tạo Shortcut một lượt:
-```bash
-npm run setup:all
-```
+## 1. Cài đặt 1-Click trên Windows (Bấm đúp là tự cài & mở app ngay)
+- Bấm đúp file **`Cai-Dat-LumenStudy.bat`** ngay tại thư mục gốc dự án.
+- Bộ cài sẽ tự động:
+  1. Kiểm tra và cài đặt **Node.js LTS** (qua `winget` nếu máy chưa có).
+  2. Cài đặt thư viện và build ứng dụng LumenStudy.
+  3. Tạo biểu tượng `.ico` từ logo LumenStudy và launcher chạy ngầm (không hiện cửa sổ dòng lệnh đen).
+  4. Tạo sẵn **Shortcut LumenStudy** ngoài **Desktop** và **Start Menu** — lần sau chỉ cần bấm vào Shortcut là mở app ngay lập tức.
+- Nếu muốn cài kèm đóng gói & chạy trình cài đặt `.exe`, mở terminal chạy:
+  ```bat
+  Cai-Dat-LumenStudy.bat -BuildExe
+  ```
 
-## 2. File tạo bộ cài Windows `.exe` (`scripts/build-exe.mjs`)
-Xuất bộ cài `LumenStudy-Setup-<version>.exe` vào thư mục `./releases`:
-```bash
-npm run build:exe
-```
+## 2. Đóng gói file cài đặt `.exe` (`Tao-Bo-Cai-EXE.bat`)
+Bấm đúp **`Tao-Bo-Cai-EXE.bat`** (hoặc chạy `npm run build:exe`) để đóng gói tệp `LumenStudy-Setup-<version>.exe` vào thư mục `releases/`.
 
-## 3. File tạo Shortcut màn hình & Start Menu (`scripts/create-shortcut.mjs`)
-Tạo biểu tượng LumenStudy trên Desktop và Start Menu (tự nhận file đã cài, Electron, hoặc mở chế độ App Mode `http://localhost:3000`):
-```bash
-npm run shortcut
-```
-Tuỳ chỉnh địa chỉ nếu chạy qua Docker/domain riêng:
-```bash
-node scripts/create-shortcut.mjs --url http://localhost:3000
-```
+## 3. Gỡ Shortcut (`Go-Cai-Dat-LumenStudy.bat`)
+Bấm đúp **`Go-Cai-Dat-LumenStudy.bat`** để gỡ Shortcut & launcher nền (dữ liệu học tập và file sao lưu `.zip` vẫn được giữ nguyên).
+
+## 4. Lệnh Terminal nhanh (`npm run ...`)
+- `npm run setup:app`: Thiết lập & build app từ Node.js.
+- `npm run shortcut`: Tạo Shortcut Desktop / Start Menu.
+- `npm run build:exe`: Xuất file `.exe` vào `releases/`.
+- `npm run win:install`: Chạy trình cài Windows từ terminal.
